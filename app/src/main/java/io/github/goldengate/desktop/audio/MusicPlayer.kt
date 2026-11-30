@@ -47,7 +47,10 @@ class MusicPlayer(private val context: Context, private val scope: CoroutineScop
                 val f = File(musicDir, "${t.title}.wav")
                 if (!f.exists()) {
                     preparingLibrary = true
-                    Synth.writeWav(f, Synth.render(t))
+                    // A failed write (e.g. the music folder vanished mid-render) must not take the
+                    // whole app down; it just falls back to rendering the remaining tracks.
+                    runCatching { Synth.writeWav(f, Synth.render(t)) }.onFailure { lastError = it.message }
+                    if (!f.exists()) return@forEachIndexed
                 }
                 val song = Song("gen$i", t.title, t.artist, t.album, Uri.fromFile(f), true, (i * 67f) % 360f)
                 songs += song
