@@ -39,6 +39,8 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewModelScope
+import io.github.goldengate.desktop.core.AppBundles
+import io.github.goldengate.desktop.core.AppLibrary
 import io.github.goldengate.desktop.core.DesktopController
 import io.github.goldengate.desktop.core.HostedAppWindow
 import io.github.goldengate.desktop.core.Overlay
@@ -54,6 +56,7 @@ import io.github.goldengate.desktop.shell.hiddenShortcuts
 import io.github.goldengate.desktop.shell.menuBarMenus
 import io.github.goldengate.desktop.shell.switcherApps
 import io.github.goldengate.desktop.shell.systemMenu
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -576,6 +579,15 @@ class MainActivity : ComponentActivity(), PlatformBridge {
             }
             return false
         }
+        // Keep everything the desktop is allowed to own in its own storage: the download, the real
+        // icon and a record, filed under Files ▸ Applications. Android installs the runnable copy.
+        val apk = runCatching { AppLibrary.read(this, file) }.getOrNull()
+        if (apk?.packageName != null) {
+            val pkg = apk.packageName!!
+            lifecycleScope.launch(Dispatchers.IO) {
+                AppBundles.adopt(this@MainActivity, pkg, apk.label, apk.versionName, file)
+            }
+        }
         return try {
             val uri = FileProvider.getUriForFile(this, "$packageName.files", file)
             val intent = Intent(Intent.ACTION_VIEW)
@@ -609,6 +621,14 @@ class MainActivity : ComponentActivity(), PlatformBridge {
             startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
         } catch (t: Throwable) {
             toastFallback("Android Settings couldn't be opened.")
+        }
+    }
+
+    override fun uninstallPackage(packageName: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:$packageName")))
+        } catch (t: Throwable) {
+            openAppSettings(packageName)
         }
     }
 

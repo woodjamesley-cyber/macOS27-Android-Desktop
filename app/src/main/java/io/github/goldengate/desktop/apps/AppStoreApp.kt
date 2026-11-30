@@ -1,6 +1,7 @@
 package io.github.goldengate.desktop.apps
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -44,6 +45,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.goldengate.desktop.core.AppBundle
+import io.github.goldengate.desktop.core.AppBundles
 import io.github.goldengate.desktop.core.AppIds
 import io.github.goldengate.desktop.core.AppLibrary
 import io.github.goldengate.desktop.core.DeskWindow
@@ -95,6 +98,7 @@ fun AppStoreApp(win: DeskWindow) {
     var category by remember { mutableStateOf("All") }
     var installed by remember { mutableStateOf(emptySet<String>()) }
     var library by remember { mutableStateOf(runCatching { AppLibrary.list(context) }.getOrDefault(emptyList())) }
+    var bundles by remember { mutableStateOf(runCatching { AppBundles.list(context) }.getOrDefault(emptyList())) }
     var progress by remember { mutableStateOf<Map<String, Float>>(emptyMap()) }
     var busyPackage by remember { mutableStateOf<String?>(null) }
     var status by remember { mutableStateOf<String?>(null) }
@@ -110,6 +114,7 @@ fun AppStoreApp(win: DeskWindow) {
         while (true) {
             refreshInstalled()
             library = libraryList()
+            bundles = runCatching { AppBundles.list(context) }.getOrDefault(emptyList())
             delay(2000)
         }
     }
@@ -194,7 +199,7 @@ fun AppStoreApp(win: DeskWindow) {
     WindowScaffold(
         title = "App Store",
         toolbar = {
-            SegmentedControl(listOf("Discover", "Google Play", "Library"), tab, { tab = it }, Modifier.testTag("store-tabs"))
+            SegmentedControl(listOf("Discover", "Google Play", "Library", "Apps"), tab, { tab = it }, Modifier.testTag("store-tabs"))
             Spacer(Modifier.width(8.dp))
             ToolbarButton(Glyph.Refresh, {
                 refreshInstalled()
@@ -229,7 +234,7 @@ fun AppStoreApp(win: DeskWindow) {
                     onInstallAurora = { installAurora() },
                     auroraInstalling = busyPackage == Fdroid.AURORA,
                 )
-                else -> LibraryPane(
+                2 -> LibraryPane(
                     desk = desk,
                     library = library,
                     installed = installed,
@@ -248,6 +253,27 @@ fun AppStoreApp(win: DeskWindow) {
                         }
                     },
                     onImport = { importApk() },
+                )
+                else -> ApplicationsPane(
+                    desk = desk,
+                    bundles = bundles,
+                    installed = installed,
+                    onOpen = { open(it.packageName, it.label) },
+                    onInstall = { bundle ->
+                        val apk = bundle.apk
+                        if (apk == null) {
+                            desk.error("“${bundle.label}” has no APK left in Golden Gate Desktop.")
+                        } else if (desk.bridge?.installApk(apk, bundle.packageName) != true) {
+                            desk.notify(AppIds.STORE, "Allow installs first", "Android needs permission to install apps from Golden Gate Desktop.")
+                        }
+                    },
+                    onUninstall = { desk.bridge?.uninstallPackage(it.packageName) },
+                    onRemove = { bundle ->
+                        if (AppBundles.remove(context, bundle.packageName)) {
+                            bundles = runCatching { AppBundles.list(context) }.getOrDefault(emptyList())
+                            desk.play(io.github.goldengate.desktop.audio.UiSound.Trash)
+                        }
+                    },
                 )
             }
         }
@@ -612,4 +638,114 @@ private fun LibraryRow(
         }
         if (divider) Box(Modifier.fillMaxWidth().height(0.5.dp).background(c.separator).padding(start = 12.dp))
     }
+}
+
+/**
+ * Applications: every app the store installed, with the folder Golden Gate Desktop keeps for it.
+ * Android installs the runnable copy itself, so this is the part of an install the desktop owns.
+ */
+@Composable
+private fun ApplicationsPane(
+    desk: io.github.goldengate.desktop.core.DesktopController,
+    bundles: List<AppBundle>,
+    installed: Set<String>,
+    onOpen: (AppBundle) -> Unit,
+    onInstall: (AppBundle) -> Unit,
+    onUninstall: (AppBundle) -> Unit,
+    onRemove: (AppBundle) -> Unit,
+) {
+    val c = Desk.colors
+    DeskText("Applications", Desk.type.headline.copy(fontSize = 20.sp))
+    DeskText(
+        "Apps installed from this store. Each one gets a folder inside Golden Gate Desktop's own storage — the download, " +
+            "its real icon and its version — which you can browse in Files ▸ Applications.",
+        Desk.type.caption, color = c.secondaryText, modifier = Modifier.padding(top = 4.dp).widthIn(max = 620.dp),
+    )
+    Spacer(Modifier.height(12.dp))
+    DeskText(
+        "${bundles.size} ${if (bundles.size == 1) "app" else "apps"} · ${FileSystem.formatSize(AppBundles.totalSize(desk.app))} kept inside Golden Gate Desktop",
+        Desk.type.small, color = c.tertiaryText,
+    )
+    Spacer(Modifier.height(10.dp))
+    if (bundles.isEmpty()) {
+        EmptyState(
+            Glyph.Grid, "No apps installed yet",
+            "Install something from Discover and it appears here, with its download kept inside the desktop.",
+        )
+    } else {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).border(0.5.dp, c.separator, RoundedCornerShape(10.dp))) {
+            bundles.forEachIndexed { index, bundle ->
+                ApplicationRow(
+                    bundle = bundle,
+                    installed = bundle.packageName in installed || desk.bridge?.isPackageInstalled(bundle.packageName) == true,
+                    divider = index < bundles.lastIndex,
+                    onOpen = { onOpen(bundle) },
+                    onInstall = { onInstall(bundle) },
+                    onUninstall = { onUninstall(bundle) },
+                    onRemove = { onRemove(bundle) },
+                )
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        DeskText(
+            "Android doesn't let one app put another app's code into its own storage, so the runnable copy stays in " +
+                "Android's app area while the download, icon and record live here. Uninstall removes the app from the " +
+                "device and keeps its folder.",
+            Desk.type.small, color = c.tertiaryText, modifier = Modifier.widthIn(max = 620.dp),
+        )
+    }
+}
+
+@Composable
+private fun ApplicationRow(
+    bundle: AppBundle,
+    installed: Boolean,
+    divider: Boolean,
+    onOpen: () -> Unit,
+    onInstall: () -> Unit,
+    onUninstall: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    val c = Desk.colors
+    val icon = rememberBundleIcon(bundle)
+    Column {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconTile(icon, bundle.label, 0xFF4F46E5, 36.dp)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                DeskText(bundle.label, Desk.type.bodyStrong, maxLines = 1)
+                DeskText(
+                    listOfNotNull(
+                        bundle.packageName,
+                        bundle.versionName?.let { "v$it" },
+                        FileSystem.formatSize(bundle.sizeBytes),
+                        if (installed) "Installed" else "Not installed",
+                    ).joinToString(" · "),
+                    Desk.type.small, color = c.secondaryText, maxLines = 1,
+                )
+            }
+            if (installed) {
+                PushButton("Open", onOpen, primary = true)
+                Spacer(Modifier.width(6.dp))
+                PushButton("Uninstall", onUninstall, destructive = true)
+            } else {
+                PushButton("Install", onInstall, primary = true)
+                Spacer(Modifier.width(6.dp))
+                PushButton("Remove", onRemove, destructive = true)
+            }
+        }
+        if (divider) Box(Modifier.fillMaxWidth().height(0.5.dp).background(c.separator))
+    }
+}
+
+/** The icon the store saved inside the app's folder when it installed it. */
+@Composable
+private fun rememberBundleIcon(bundle: AppBundle): ImageBitmap? {
+    var bitmap by remember(bundle.folder.absolutePath) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(bundle.folder.absolutePath) {
+        bitmap = withContext(Dispatchers.IO) {
+            bundle.iconFile?.let { file -> BitmapFactory.decodeFile(file.absolutePath)?.asImageBitmap() }
+        }
+    }
+    return bitmap
 }

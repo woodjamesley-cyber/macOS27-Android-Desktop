@@ -60,6 +60,8 @@ interface PlatformBridge {
     /** The real launcher icon of an installed app, if it is visible to this app. */
     fun appIcon(packageName: String): Bitmap? = null
     fun openAppSettings(packageName: String)
+    /** Asks Android to uninstall an app. Its folder in the desktop's Applications stays. */
+    fun uninstallPackage(packageName: String) {}
     fun isDefaultLauncher(): Boolean
     /** Opens Android's "Home app" chooser (or its Settings page) and reports whether we became Home. */
     fun requestDefaultLauncher(onResult: (Boolean) -> Unit)

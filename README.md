@@ -94,7 +94,7 @@ rotation and app restarts.
 | Music | Original generative tracks + your imported audio; library, shuffle/repeat, seek, volume |
 | System Information | Device hardware, GPU, memory, storage, software and input devices |
 | Tips | Built-in guide and shortcut reference |
-| App Store | Curated catalog of real Android apps; opens installed apps, hands others to Google Play, imports APKs into a private App Library and installs them with Android's package installer |
+| App Store | Curated catalog of real Android apps; opens installed apps, hands others to Google Play, imports APKs into a private App Library and installs them with Android's package installer. Each install is filed in Files ▸ Applications with its download, icon and version, and the store's Apps tab shows what that storage costs |
 
 Also: Spotlight search (apps, files, settings, inline math), a full-screen app launcher, volume and
 brightness HUDs, subtle synthesized UI sounds (toggle in Settings → Sound), and an optional

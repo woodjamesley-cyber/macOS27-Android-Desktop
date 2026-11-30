@@ -78,6 +78,8 @@ class FileSystem(private val context: Context) {
     val downloads get() = homeDir("Downloads")
     val pictures get() = homeDir("Pictures")
     val music get() = homeDir("Music")
+    /** One folder per app the store installed, kept like a Mac's Applications folder. */
+    val applications get() = homeDir("Applications")
 
     // ---------- listing ----------
     fun list(dir: FsRef, showHidden: Boolean = false): List<FsEntry> = when (dir) {

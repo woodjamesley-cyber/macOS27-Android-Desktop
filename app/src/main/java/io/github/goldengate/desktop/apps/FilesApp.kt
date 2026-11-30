@@ -115,7 +115,7 @@ fun FilesApp(win: DeskWindow) {
                 }
             }
             FormSection("Locations") {
-                listOf("Desktop" to fs.desktop, "Documents" to fs.documents, "Downloads" to fs.downloads, "Pictures" to fs.pictures, "Music" to fs.music).forEach { (n, f) ->
+                listOf("Desktop" to fs.desktop, "Documents" to fs.documents, "Downloads" to fs.downloads, "Pictures" to fs.pictures, "Music" to fs.music, "Applications" to fs.applications).forEach { (n, f) ->
                     FormRow(n, detail = "${f.listFiles()?.count { !it.name.startsWith(".") } ?: 0} items") {
                         PushButton("Open", { desk.launch(AppIds.FINDER, "file:" + f.absolutePath, newWindow = true) })
                     }
