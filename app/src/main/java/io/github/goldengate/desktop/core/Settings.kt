@@ -93,6 +93,8 @@ data class SystemSettings(
     /** Salted SHA-256 of the account password — never the password itself. */
     val accountHash: String = "",
     val accountAvatar: Int = 0,
+    /** Open downloaded apps in a floating window over the desktop (when Android supports it). */
+    val windowedApps: Boolean = true,
 ) {
     /** True when a local account has been created on this device. */
     val accountCreated: Boolean get() = accountEmail.isNotBlank() && accountHash.isNotBlank()
@@ -181,6 +183,7 @@ class SettingsStore(context: Context) {
             accountSalt = p.getString("accountSalt", d.accountSalt) ?: d.accountSalt,
             accountHash = p.getString("accountHash", d.accountHash) ?: d.accountHash,
             accountAvatar = p.getInt("accountAvatar", d.accountAvatar),
+            windowedApps = p.getBoolean("windowedApps", d.windowedApps),
         )
     }
 
@@ -235,6 +238,7 @@ class SettingsStore(context: Context) {
             putString("accountSalt", s.accountSalt)
             putString("accountHash", s.accountHash)
             putInt("accountAvatar", s.accountAvatar)
+            putBoolean("windowedApps", s.windowedApps)
         }.apply()
     }
 

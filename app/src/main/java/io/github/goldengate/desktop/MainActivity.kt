@@ -1,6 +1,7 @@
 package io.github.goldengate.desktop
 
 import android.Manifest
+import android.app.ActivityOptions
 import android.app.Application
 import android.app.role.RoleManager
 import android.content.ActivityNotFoundException
@@ -9,6 +10,7 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Rect
 import android.hardware.input.InputManager
 import android.net.Uri
 import android.os.Build
@@ -55,6 +57,9 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
 import kotlin.math.abs
+
+/** WindowConfiguration.WINDOWING_MODE_FREEFORM — the constant itself isn't public API. */
+private const val WINDOWING_MODE_FREEFORM = 5
 
 /** Holds the desktop so windows, notifications and timers survive rotation and resizing. */
 class DesktopViewModel(app: Application) : AndroidViewModel(app) {
@@ -434,12 +439,57 @@ class MainActivity : ComponentActivity(), PlatformBridge {
 
     override fun launchPackage(packageName: String): Boolean {
         val intent = packageManager.getLaunchIntentForPackage(packageName) ?: return false
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        // Android doesn't let one app draw another app's interface inside itself (that needs system
+        // privileges), so "inside the desktop" means Android's own floating-window mode: the app
+        // opens in a window over the desktop instead of taking over the whole screen.
+        val windowed = if (desk.settings.windowedApps) windowedLaunchOptions(intent) else null
+        if (windowed != null) {
+            try {
+                startActivity(intent, windowed.toBundle())
+                return true
+            } catch (t: Throwable) {
+                // The device rejected the window request — open it the normal way below.
+            }
+        }
         return try {
-            startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            startActivity(intent)
             true
         } catch (t: Throwable) {
             toastFallback("Android couldn't open that app.")
             false
+        }
+    }
+
+    /** True on devices that can float windows over each other (DeX, desktop mode, Chromebooks). */
+    private fun supportsFloatingWindows(): Boolean = try {
+        packageManager.hasSystemFeature(PackageManager.FEATURE_FREEFORM_WINDOW_MANAGEMENT) ||
+            packageManager.hasSystemFeature(PackageManager.FEATURE_PC)
+    } catch (t: Throwable) {
+        false
+    }
+
+    /**
+     * Options that make Android open the app in a resizable freeform window over the desktop,
+     * sized and placed like a desktop window. Returns null when the device can't float windows or
+     * the app refuses to be resized (Android would letterbox or ignore it anyway).
+     */
+    private fun windowedLaunchOptions(intent: Intent): ActivityOptions? {
+        if (!supportsFloatingWindows()) return null
+        val dm = resources.displayMetrics
+        val w = (dm.widthPixels * 0.76f).toInt().coerceAtLeast(400)
+        val h = (dm.heightPixels * 0.72f).toInt().coerceAtLeast(400)
+        val left = ((dm.widthPixels - w) / 2).coerceAtLeast(0)
+        val top = (dm.heightPixels * 0.10f).toInt().coerceAtLeast(0)
+        return ActivityOptions.makeBasic().apply {
+            setLaunchBounds(Rect(left, top, left + w, top + h))
+            // WINDOWING_MODE_FREEFORM is not public API, so ask for it reflectively and give up
+            // quietly if this Android version hides it.
+            runCatching {
+                ActivityOptions::class.java
+                    .getMethod("setLaunchWindowingMode", Int::class.javaPrimitiveType)
+                    .invoke(this, WINDOWING_MODE_FREEFORM)
+            }
         }
     }
 
