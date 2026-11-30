@@ -40,12 +40,15 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewModelScope
 import io.github.goldengate.desktop.core.DesktopController
+import io.github.goldengate.desktop.core.HostedAppWindow
 import io.github.goldengate.desktop.core.Overlay
 import io.github.goldengate.desktop.core.PlatformBridge
 import io.github.goldengate.desktop.core.SystemPanel
 import io.github.goldengate.desktop.fs.FileSystem
 import io.github.goldengate.desktop.fs.FsRef
+import io.github.goldengate.desktop.glass.Tokens
 import io.github.goldengate.desktop.shell.DesktopRoot
+import io.github.goldengate.desktop.shell.autoScale
 import io.github.goldengate.desktop.shell.activateApp
 import io.github.goldengate.desktop.shell.hiddenShortcuts
 import io.github.goldengate.desktop.shell.menuBarMenus
@@ -143,6 +146,8 @@ class MainActivity : ComponentActivity(), PlatformBridge {
 
     override fun onResume() {
         super.onResume()
+        // Back on the desktop: the floating app window is gone (closed, or hidden behind us).
+        desk.hostedApp = null
         launchPendingWhenInstalled()
     }
 
@@ -443,21 +448,38 @@ class MainActivity : ComponentActivity(), PlatformBridge {
         // Android doesn't let one app draw another app's interface inside itself (that needs system
         // privileges), so "inside the desktop" means Android's own floating-window mode: the app
         // opens in a window over the desktop instead of taking over the whole screen.
-        val windowed = if (desk.settings.windowedApps) windowedLaunchOptions(intent) else null
+        val windowed = if (desk.settings.windowedApps) windowedLaunch(packageName) else null
         if (windowed != null) {
             try {
-                startActivity(intent, windowed.toBundle())
+                // The frame is drawn by the desktop, so put it on screen before the app appears.
+                desk.hostedApp = windowed.chrome
+                startActivity(intent, windowed.options.toBundle())
                 return true
             } catch (t: Throwable) {
                 // The device rejected the window request — open it the normal way below.
+                desk.hostedApp = null
             }
         }
+        desk.hostedApp = null
         return try {
             startActivity(intent)
             true
         } catch (t: Throwable) {
             toastFallback("Android couldn't open that app.")
             false
+        }
+    }
+
+    /** Drops the macOS frame and raises the desktop over the app's floating window. */
+    override fun closeHostedApp() {
+        desk.hostedApp = null
+        try {
+            startActivity(
+                Intent(this, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
+            )
+        } catch (t: Throwable) {
+            // The frame is already gone; nothing else to undo.
         }
     }
 
@@ -469,20 +491,25 @@ class MainActivity : ComponentActivity(), PlatformBridge {
         false
     }
 
+    private class WindowedLaunch(val options: ActivityOptions, val chrome: HostedAppWindow)
+
     /**
-     * Options that make Android open the app in a resizable freeform window over the desktop,
-     * sized and placed like a desktop window. Returns null when the device can't float windows or
-     * the app refuses to be resized (Android would letterbox or ignore it anyway).
+     * Options that make Android open the app in a resizable freeform window over the desktop, sized
+     * and placed like a desktop window, plus the macOS chrome the desktop draws around it. The app
+     * window starts below the title bar, so the two line up as one window. Returns null when the
+     * device can't float windows.
      */
-    private fun windowedLaunchOptions(intent: Intent): ActivityOptions? {
+    private fun windowedLaunch(packageName: String): WindowedLaunch? {
         if (!supportsFloatingWindows()) return null
         val dm = resources.displayMetrics
+        // Use the same UI scale as the desktop so the drawn title bar matches the window below it.
+        val chrome = Tokens.toolbarHeight.value * dm.density * desktopScale()
         val w = (dm.widthPixels * 0.76f).toInt().coerceAtLeast(400)
         val h = (dm.heightPixels * 0.72f).toInt().coerceAtLeast(400)
         val left = ((dm.widthPixels - w) / 2).coerceAtLeast(0)
         val top = (dm.heightPixels * 0.10f).toInt().coerceAtLeast(0)
-        return ActivityOptions.makeBasic().apply {
-            setLaunchBounds(Rect(left, top, left + w, top + h))
+        val options = ActivityOptions.makeBasic().apply {
+            setLaunchBounds(Rect(left, top + chrome.toInt(), left + w, top + h))
             // WINDOWING_MODE_FREEFORM is not public API, so ask for it reflectively and give up
             // quietly if this Android version hides it.
             runCatching {
@@ -491,6 +518,30 @@ class MainActivity : ComponentActivity(), PlatformBridge {
                     .invoke(this, WINDOWING_MODE_FREEFORM)
             }
         }
+        val frame = HostedAppWindow(
+            packageName = packageName,
+            title = appLabel(packageName),
+            left = left.toFloat(),
+            top = top.toFloat(),
+            width = w.toFloat(),
+            height = h.toFloat(),
+            chromeHeight = chrome,
+        )
+        return WindowedLaunch(options, frame)
+    }
+
+    /** The UI scale the desktop renders with, so frame pixels and window pixels agree. */
+    private fun desktopScale(): Float {
+        val configured = desk.settings.uiScale
+        if (configured > 0f) return configured
+        val dm = resources.displayMetrics
+        return autoScale(dm.widthPixels / dm.density, dm.heightPixels / dm.density)
+    }
+
+    private fun appLabel(packageName: String): String = try {
+        packageManager.getApplicationLabel(packageManager.getApplicationInfo(packageName, 0)).toString()
+    } catch (t: Throwable) {
+        packageName
     }
 
     override fun openStoreListing(packageName: String) {

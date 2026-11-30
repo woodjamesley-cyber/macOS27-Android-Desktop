@@ -215,17 +215,45 @@ fun tilingMenu(desk: io.github.goldengate.desktop.core.DesktopController, win: D
 fun TrafficLights(modifier: Modifier = Modifier) {
     val win = LocalWindow.current ?: return
     val desk = LocalDesktop.current
-    val active = LocalWindowActive.current
+    TrafficLightButtons(
+        onClose = { desk.close(win.id) },
+        onMinimize = { desk.minimize(win.id) },
+        onZoom = { desk.wm.toggleZoom(win.id) },
+        modifier = modifier.testTag("traffic-${win.id}"),
+        active = LocalWindowActive.current,
+        zoomed = win.zoomed,
+        closeTag = "close-${win.id}",
+        minimizeTag = "minimize-${win.id}",
+        zoomTag = "zoom-${win.id}",
+        onZoomSecondary = { pos -> desk.showContextMenu(pos, tilingMenu(desk, win)) },
+    )
+}
+
+/** The three beads on their own, for windows the desktop doesn't own (floating Android apps). */
+@Composable
+fun TrafficLightButtons(
+    onClose: () -> Unit,
+    onMinimize: () -> Unit,
+    onZoom: () -> Unit,
+    modifier: Modifier = Modifier,
+    active: Boolean = true,
+    zoomed: Boolean = false,
+    closeTag: String = "traffic-close",
+    minimizeTag: String = "traffic-minimize",
+    zoomTag: String = "traffic-zoom",
+    onZoomSecondary: ((Offset) -> Unit)? = null,
+) {
+    val desk = LocalDesktop.current
     val src = remember { MutableInteractionSource() }
     val hovered by src.collectIsHoveredAsState()
     val showGlyphs = hovered || !desk.input.lastPointerWasMouse && active
-    Row(modifier.hoverable(src).testTag("traffic-${win.id}"), verticalAlignment = Alignment.CenterVertically) {
-        Light(Color(0xFFFF5F57), Color(0xFFE0443E), active || hovered, if (showGlyphs) Glyph.Close else null, "close-${win.id}") { desk.close(win.id) }
+    Row(modifier.hoverable(src), verticalAlignment = Alignment.CenterVertically) {
+        Light(Color(0xFFFF5F57), Color(0xFFE0443E), active || hovered, if (showGlyphs) Glyph.Close else null, closeTag) { onClose() }
         Spacer(Modifier.width(Tokens.trafficLightGap))
-        Light(Color(0xFFFEBC2E), Color(0xFFDEA123), active || hovered, if (showGlyphs) Glyph.Minus else null, "minimize-${win.id}") { desk.minimize(win.id) }
+        Light(Color(0xFFFEBC2E), Color(0xFFDEA123), active || hovered, if (showGlyphs) Glyph.Minus else null, minimizeTag) { onMinimize() }
         Spacer(Modifier.width(Tokens.trafficLightGap))
-        Light(Color(0xFF28C840), Color(0xFF1AAB29), active || hovered, if (showGlyphs) (if (win.zoomed) Glyph.Contract else Glyph.Expand) else null, "zoom-${win.id}",
-            onSecondary = { pos -> desk.showContextMenu(pos, tilingMenu(desk, win)) }) { desk.wm.toggleZoom(win.id) }
+        Light(Color(0xFF28C840), Color(0xFF1AAB29), active || hovered, if (showGlyphs) (if (zoomed) Glyph.Contract else Glyph.Expand) else null, zoomTag,
+            onSecondary = onZoomSecondary) { onZoom() }
     }
 }
 

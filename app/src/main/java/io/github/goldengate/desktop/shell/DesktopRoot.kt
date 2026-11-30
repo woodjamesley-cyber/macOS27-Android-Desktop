@@ -179,6 +179,8 @@ private fun Scene(desk: DesktopController, theme: DeskTheme) {
                     DesktopSurface()
                     if (mcDim > 0f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.32f * mcDim)).desktopGesturesDismiss(desk).testTag("mission-control"))
                     WindowsLayer()
+                    // macOS chrome around a downloaded app that Android is floating over the desktop.
+                    desk.hostedApp?.let { HostedAppFrame(it) }
                 }
             }
 

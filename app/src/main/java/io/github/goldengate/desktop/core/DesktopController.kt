@@ -45,6 +45,8 @@ interface PlatformBridge {
     fun toastFallback(text: String)
     /** Called after the lock screen is dismissed, so deferred work (e.g. opening a just-installed app) can run. */
     fun onUnlocked() {}
+    /** Closes the macOS frame drawn around a floating app window and brings the desktop back. */
+    fun closeHostedApp() {}
 
     // ---------------- App Store & Home app ----------------
     /** Picks an .apk file (the store copies it into its private library before installing). */
@@ -98,6 +100,24 @@ data class DialogSpec(
 data class Hud(val glyph: Glyph, val value: Float, val label: String, val at: Long = System.currentTimeMillis())
 
 /**
+ * A downloaded app that Android is showing in its own floating window. Android owns that window's
+ * pixels, so the desktop draws macOS chrome in the rectangle the app was launched into: the title
+ * bar sits above the app window and the frame rims it on the other three sides.
+ */
+@Immutable
+data class HostedAppWindow(
+    val packageName: String,
+    val title: String,
+    /** The whole window (title bar plus app content), in display pixels. */
+    val left: Float,
+    val top: Float,
+    val width: Float,
+    val height: Float,
+    /** Height of the desktop-drawn title bar, in display pixels. */
+    val chromeHeight: Float,
+)
+
+/**
  * Central state of the desktop environment. Owned by [DesktopViewModel], so it survives
  * configuration changes (rotation, keyboard attach, window resizing on foldables).
  */
@@ -115,6 +135,8 @@ class DesktopController(val app: Application, val scope: CoroutineScope) {
     val input = InputState()
 
     var bridge: PlatformBridge? = null
+    /** Downloaded app currently open in a floating window, so the shell can draw macOS chrome. */
+    var hostedApp by mutableStateOf<HostedAppWindow?>(null)
 
     var overlay by mutableStateOf<Overlay>(Overlay.None)
     /** Re-opens the Setup Assistant from System Settings even after setup is complete. */
