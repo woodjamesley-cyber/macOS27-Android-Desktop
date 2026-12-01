@@ -18,7 +18,7 @@ fun AppContent(win: DeskWindow) {
     when (win.appId) {
         AppIds.FINDER -> FinderApp(win)
         AppIds.SETTINGS -> SettingsApp(win)
-        AppIds.BROWSER -> BrowserApp(win)
+        AppIds.BROWSER -> SafariApp(win)
         AppIds.TERMINAL -> TerminalApp(win)
         AppIds.CALCULATOR -> CalculatorApp(win)
         AppIds.CALENDAR -> CalendarApp(win)
@@ -29,7 +29,6 @@ fun AppContent(win: DeskWindow) {
         AppIds.MUSIC -> MusicApp(win)
         AppIds.SYSINFO -> SysInfoApp(win)
         AppIds.HELP -> TipsApp(win)
-        AppIds.STORE -> AppStoreApp(win)
     }
 }
 

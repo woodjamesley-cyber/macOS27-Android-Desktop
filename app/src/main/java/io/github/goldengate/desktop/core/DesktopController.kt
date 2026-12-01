@@ -2,7 +2,6 @@ package io.github.goldengate.desktop.core
 
 import android.app.Application
 import android.content.Context
-import android.graphics.Bitmap
 import android.net.Uri
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -43,25 +42,10 @@ interface PlatformBridge {
     fun requestBluetoothPermission(onResult: (Boolean) -> Unit)
     fun quitApp()
     fun toastFallback(text: String)
-    /** Called after the lock screen is dismissed, so deferred work (e.g. opening a just-installed app) can run. */
+    /** Called after the lock screen is dismissed, so deferred work can run. */
     fun onUnlocked() {}
-    /** Closes the macOS frame drawn around a floating app window and brings the desktop back. */
-    fun closeHostedApp() {}
 
-    // ---------------- App Store & Home app ----------------
-    /** Picks an .apk file (the store copies it into its private library before installing). */
-    fun pickApk(onResult: (Uri?) -> Unit)
-    fun isPackageInstalled(packageName: String): Boolean
-    fun launchPackage(packageName: String): Boolean
-    fun openStoreListing(packageName: String)
-    /** Installs a retained APK through Android's package installer. Returns false if it couldn't start.
-     *  When [launchAfterInstall] is set, the app opens by itself once Android finishes installing. */
-    fun installApk(file: File, launchAfterInstall: String? = null): Boolean
-    /** The real launcher icon of an installed app, if it is visible to this app. */
-    fun appIcon(packageName: String): Bitmap? = null
-    fun openAppSettings(packageName: String)
-    /** Asks Android to uninstall an app. Its folder in the desktop's Applications stays. */
-    fun uninstallPackage(packageName: String) {}
+    // ---------------- Home app ----------------
     fun isDefaultLauncher(): Boolean
     /** Opens Android's "Home app" chooser (or its Settings page) and reports whether we became Home. */
     fun requestDefaultLauncher(onResult: (Boolean) -> Unit)
@@ -102,24 +86,6 @@ data class DialogSpec(
 data class Hud(val glyph: Glyph, val value: Float, val label: String, val at: Long = System.currentTimeMillis())
 
 /**
- * A downloaded app that Android is showing in its own floating window. Android owns that window's
- * pixels, so the desktop draws macOS chrome in the rectangle the app was launched into: the title
- * bar sits above the app window and the frame rims it on the other three sides.
- */
-@Immutable
-data class HostedAppWindow(
-    val packageName: String,
-    val title: String,
-    /** The whole window (title bar plus app content), in display pixels. */
-    val left: Float,
-    val top: Float,
-    val width: Float,
-    val height: Float,
-    /** Height of the desktop-drawn title bar, in display pixels. */
-    val chromeHeight: Float,
-)
-
-/**
  * Central state of the desktop environment. Owned by [DesktopViewModel], so it survives
  * configuration changes (rotation, keyboard attach, window resizing on foldables).
  */
@@ -137,8 +103,6 @@ class DesktopController(val app: Application, val scope: CoroutineScope) {
     val input = InputState()
 
     var bridge: PlatformBridge? = null
-    /** Downloaded app currently open in a floating window, so the shell can draw macOS chrome. */
-    var hostedApp by mutableStateOf<HostedAppWindow?>(null)
 
     var overlay by mutableStateOf<Overlay>(Overlay.None)
     /** Re-opens the Setup Assistant from System Settings even after setup is complete. */

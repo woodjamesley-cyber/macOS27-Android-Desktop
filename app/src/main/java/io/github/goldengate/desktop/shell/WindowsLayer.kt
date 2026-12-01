@@ -40,7 +40,6 @@ import io.github.goldengate.desktop.apps.AppContent
 import io.github.goldengate.desktop.core.AppRegistry
 import io.github.goldengate.desktop.core.Bounds
 import io.github.goldengate.desktop.core.DeskWindow
-import io.github.goldengate.desktop.core.HostedAppWindow
 import io.github.goldengate.desktop.core.MinimizeEffect
 import io.github.goldengate.desktop.core.Overlay
 import io.github.goldengate.desktop.glass.Desk
@@ -109,59 +108,6 @@ fun missionLayout(windows: List<DeskWindow>, area: Bounds): Map<Int, Bounds> {
         val bw = w.w * s; val bh = w.h * s
         w.id to Bounds(area.x + 30f + c * cellW + (cellW - bw) / 2f, top + r * cellH + (cellH - 24f - bh) / 2f, bw, bh)
     }.toMap()
-}
-
-/**
- * macOS chrome for a downloaded app that Android is showing in its own floating window. Android
- * keeps that window's pixels, so the desktop draws the frame in the exact rectangle the app was
- * opened into: a title bar with traffic lights above it and the frame's rim around the rest.
- */
-@Composable
-fun HostedAppFrame(app: HostedAppWindow) {
-    val desk = LocalDesktop.current
-    val c = Desk.colors
-    val density = LocalDensity.current
-    fun toDp(px: Float) = (px / density.density).dp
-    val shape = RoundedCornerShape(Tokens.windowRadius)
-    Box(
-        Modifier
-            .offset { IntOffset(app.left.roundToInt(), app.top.roundToInt()) }
-            .size(toDp(app.width), toDp(app.height))
-            .shadow(24.dp, shape, clip = false, ambientColor = c.shadow, spotColor = c.shadow)
-            .clip(shape)
-            .background(c.windowBackground)
-            .border(0.5.dp, if (c.dark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.12f), shape)
-            .testTag("hosted-app"),
-    ) {
-        Column(Modifier.fillMaxSize()) {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(toDp(app.chromeHeight))
-                    .background(c.windowBackground)
-                    .padding(horizontal = 14.dp),
-            ) {
-                TrafficLightButtons(
-                    onClose = { desk.bridge?.closeHostedApp() },
-                    onMinimize = { desk.bridge?.closeHostedApp() },
-                    onZoom = { desk.bridge?.closeHostedApp() },
-                    modifier = Modifier.align(Alignment.CenterStart),
-                )
-                DeskText(
-                    app.title,
-                    Desk.type.title,
-                    color = c.text,
-                    maxLines = 1,
-                    modifier = Modifier.align(Alignment.Center).padding(horizontal = 76.dp),
-                )
-            }
-            Box(Modifier.fillMaxWidth().height(0.5.dp).background(c.separator))
-            // Sits underneath the app's own window; only visible while that window is still starting.
-            Box(Modifier.fillMaxSize().background(c.contentBackground), contentAlignment = Alignment.Center) {
-                DeskText(app.title, Desk.type.caption, color = c.tertiaryText, maxLines = 1)
-            }
-        }
-    }
 }
 
 @Composable

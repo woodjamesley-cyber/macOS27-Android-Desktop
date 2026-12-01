@@ -1,16 +1,12 @@
 package io.github.goldengate.desktop
 
 import android.Manifest
-import android.app.ActivityOptions
 import android.app.Application
 import android.app.role.RoleManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Rect
 import android.hardware.input.InputManager
 import android.net.Uri
 import android.os.Build
@@ -39,33 +35,23 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewModelScope
-import io.github.goldengate.desktop.core.AppBundles
-import io.github.goldengate.desktop.core.AppLibrary
 import io.github.goldengate.desktop.core.DesktopController
-import io.github.goldengate.desktop.core.HostedAppWindow
 import io.github.goldengate.desktop.core.Overlay
 import io.github.goldengate.desktop.core.PlatformBridge
 import io.github.goldengate.desktop.core.SystemPanel
 import io.github.goldengate.desktop.fs.FileSystem
 import io.github.goldengate.desktop.fs.FsRef
-import io.github.goldengate.desktop.glass.Tokens
 import io.github.goldengate.desktop.shell.DesktopRoot
-import io.github.goldengate.desktop.shell.autoScale
 import io.github.goldengate.desktop.shell.activateApp
 import io.github.goldengate.desktop.shell.hiddenShortcuts
 import io.github.goldengate.desktop.shell.menuBarMenus
 import io.github.goldengate.desktop.shell.switcherApps
 import io.github.goldengate.desktop.shell.systemMenu
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import java.io.File
 import kotlin.math.abs
-
-/** WindowConfiguration.WINDOWING_MODE_FREEFORM — the constant itself isn't public API. */
-private const val WINDOWING_MODE_FREEFORM = 5
 
 /** Holds the desktop so windows, notifications and timers survive rotation and resizing. */
 class DesktopViewModel(app: Application) : AndroidViewModel(app) {
@@ -83,16 +69,12 @@ class MainActivity : ComponentActivity(), PlatformBridge {
     private var imageCallback: ((Uri?) -> Unit)? = null
     private var documentCallback: ((Uri?) -> Unit)? = null
     private var permissionCallback: ((Boolean) -> Unit)? = null
-    private var apkCallback: ((Uri?) -> Unit)? = null
     private var homeCallback: ((Boolean) -> Unit)? = null
-    /** Package to open as soon as Android finishes installing it. */
-    private var pendingLaunch: String? = null
 
     private val folderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { folderCallback?.invoke(it); folderCallback = null }
     private val imagePicker = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { imageCallback?.invoke(it); imageCallback = null }
     private val documentPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { documentCallback?.invoke(it); documentCallback = null }
     private val permissionRequest = registerForActivityResult(ActivityResultContracts.RequestPermission()) { permissionCallback?.invoke(it); permissionCallback = null }
-    private val apkPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { apkCallback?.invoke(it); apkCallback = null }
     private val homeRoleRequest = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         homeCallback?.invoke(isDefaultLauncher())
         homeCallback = null
@@ -145,35 +127,8 @@ class MainActivity : ComponentActivity(), PlatformBridge {
         super.onStop()
     }
 
-    private var pendingLaunchJob: Job? = null
-
     override fun onResume() {
         super.onResume()
-        // Back on the desktop: the floating app window is gone (closed, or hidden behind us).
-        desk.hostedApp = null
-        launchPendingWhenInstalled()
-    }
-
-    /** Opening an app waits until the lock screen is out of the way. */
-    override fun onUnlocked() = launchPendingWhenInstalled()
-
-    private fun launchPendingWhenInstalled() {
-        if (desk.overlay is Overlay.Locked) return
-        // The user comes back here after confirming an install. Android may resume us before the
-        // package manager has finished, so poll briefly and open the app the moment it appears.
-        val pkg = pendingLaunch ?: return
-        if (pendingLaunchJob?.isActive == true) return
-        pendingLaunchJob = lifecycleScope.launch {
-            repeat(40) {
-                if (isPackageInstalled(pkg)) {
-                    pendingLaunch = null
-                    launchPackage(pkg)
-                    return@launch
-                }
-                delay(500)
-            }
-            pendingLaunch = null
-        }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -423,214 +378,6 @@ class MainActivity : ComponentActivity(), PlatformBridge {
     override fun quitApp() { desk.saveSession(); finishAndRemoveTask() }
 
     override fun toastFallback(text: String) { Toast.makeText(this, text, Toast.LENGTH_SHORT).show() }
-
-    // ---------------- App Store ----------------
-    override fun pickApk(onResult: (Uri?) -> Unit) {
-        apkCallback = onResult
-        try {
-            apkPicker.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream"))
-        } catch (e: ActivityNotFoundException) {
-            apkCallback = null
-            onResult(null)
-            toastFallback("No file picker is available on this device.")
-        }
-    }
-
-    override fun isPackageInstalled(packageName: String): Boolean = try {
-        packageManager.getPackageInfo(packageName, 0)
-        true
-    } catch (e: PackageManager.NameNotFoundException) {
-        false
-    } catch (t: Throwable) {
-        false
-    }
-
-    override fun launchPackage(packageName: String): Boolean {
-        val intent = packageManager.getLaunchIntentForPackage(packageName) ?: return false
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        // Android doesn't let one app draw another app's interface inside itself (that needs system
-        // privileges), so "inside the desktop" means Android's own floating-window mode: the app
-        // opens in a window over the desktop instead of taking over the whole screen.
-        val windowed = if (desk.settings.windowedApps) windowedLaunch(packageName) else null
-        if (windowed != null) {
-            try {
-                // The frame is drawn by the desktop, so put it on screen before the app appears.
-                desk.hostedApp = windowed.chrome
-                startActivity(intent, windowed.options.toBundle())
-                return true
-            } catch (t: Throwable) {
-                // The device rejected the window request — open it the normal way below.
-                desk.hostedApp = null
-            }
-        }
-        desk.hostedApp = null
-        return try {
-            startActivity(intent)
-            true
-        } catch (t: Throwable) {
-            toastFallback("Android couldn't open that app.")
-            false
-        }
-    }
-
-    /** Drops the macOS frame and raises the desktop over the app's floating window. */
-    override fun closeHostedApp() {
-        desk.hostedApp = null
-        try {
-            startActivity(
-                Intent(this, MainActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
-            )
-        } catch (t: Throwable) {
-            // The frame is already gone; nothing else to undo.
-        }
-    }
-
-    /** True on devices that can float windows over each other (DeX, desktop mode, Chromebooks). */
-    private fun supportsFloatingWindows(): Boolean = try {
-        packageManager.hasSystemFeature(PackageManager.FEATURE_FREEFORM_WINDOW_MANAGEMENT) ||
-            packageManager.hasSystemFeature(PackageManager.FEATURE_PC)
-    } catch (t: Throwable) {
-        false
-    }
-
-    private class WindowedLaunch(val options: ActivityOptions, val chrome: HostedAppWindow)
-
-    /**
-     * Options that make Android open the app in a resizable freeform window over the desktop, sized
-     * and placed like a desktop window, plus the macOS chrome the desktop draws around it. The app
-     * window starts below the title bar, so the two line up as one window. Returns null when the
-     * device can't float windows.
-     */
-    private fun windowedLaunch(packageName: String): WindowedLaunch? {
-        if (!supportsFloatingWindows()) return null
-        val dm = resources.displayMetrics
-        // Use the same UI scale as the desktop so the drawn title bar matches the window below it.
-        val chrome = Tokens.toolbarHeight.value * dm.density * desktopScale()
-        val w = (dm.widthPixels * 0.76f).toInt().coerceAtLeast(400)
-        val h = (dm.heightPixels * 0.72f).toInt().coerceAtLeast(400)
-        val left = ((dm.widthPixels - w) / 2).coerceAtLeast(0)
-        val top = (dm.heightPixels * 0.10f).toInt().coerceAtLeast(0)
-        val options = ActivityOptions.makeBasic().apply {
-            setLaunchBounds(Rect(left, top + chrome.toInt(), left + w, top + h))
-            // WINDOWING_MODE_FREEFORM is not public API, so ask for it reflectively and give up
-            // quietly if this Android version hides it.
-            runCatching {
-                ActivityOptions::class.java
-                    .getMethod("setLaunchWindowingMode", Int::class.javaPrimitiveType)
-                    .invoke(this, WINDOWING_MODE_FREEFORM)
-            }
-        }
-        val frame = HostedAppWindow(
-            packageName = packageName,
-            title = appLabel(packageName),
-            left = left.toFloat(),
-            top = top.toFloat(),
-            width = w.toFloat(),
-            height = h.toFloat(),
-            chromeHeight = chrome,
-        )
-        return WindowedLaunch(options, frame)
-    }
-
-    /** The UI scale the desktop renders with, so frame pixels and window pixels agree. */
-    private fun desktopScale(): Float {
-        val configured = desk.settings.uiScale
-        if (configured > 0f) return configured
-        val dm = resources.displayMetrics
-        return autoScale(dm.widthPixels / dm.density, dm.heightPixels / dm.density)
-    }
-
-    private fun appLabel(packageName: String): String = try {
-        packageManager.getApplicationLabel(packageManager.getApplicationInfo(packageName, 0)).toString()
-    } catch (t: Throwable) {
-        packageName
-    }
-
-    override fun openStoreListing(packageName: String) {
-        val market = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$packageName")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        try {
-            startActivity(market)
-        } catch (e: ActivityNotFoundException) {
-            try {
-                startActivity(
-                    Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$packageName"))
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                )
-            } catch (t: Throwable) {
-                toastFallback("No app store is available on this device.")
-            }
-        } catch (t: Throwable) {
-            toastFallback("No app store is available on this device.")
-        }
-    }
-
-    override fun installApk(file: File, launchAfterInstall: String?): Boolean {
-        if (!file.isFile) {
-            toastFallback("That APK is no longer in the App Library.")
-            return false
-        }
-        if (!packageManager.canRequestPackageInstalls()) {
-            toastFallback("Allow “Install unknown apps” for Golden Gate Desktop, then tap Install again.")
-            try {
-                startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
-            } catch (t: Throwable) {
-                openSystemPanel(SystemPanel.AppDetails)
-            }
-            return false
-        }
-        // Keep everything the desktop is allowed to own in its own storage: the download, the real
-        // icon and a record, filed under Files ▸ Applications. Android installs the runnable copy.
-        val apk = runCatching { AppLibrary.read(this, file) }.getOrNull()
-        if (apk?.packageName != null) {
-            val pkg = apk.packageName!!
-            lifecycleScope.launch(Dispatchers.IO) {
-                AppBundles.adopt(this@MainActivity, pkg, apk.label, apk.versionName, file)
-            }
-        }
-        return try {
-            val uri = FileProvider.getUriForFile(this, "$packageName.files", file)
-            val intent = Intent(Intent.ACTION_VIEW)
-                .setDataAndType(uri, "application/vnd.android.package-archive")
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            startActivity(intent)
-            pendingLaunch = launchAfterInstall?.takeIf { !isPackageInstalled(it) }
-            true
-        } catch (t: Throwable) {
-            toastFallback("Android couldn't start the installer: ${t.message ?: "unknown error"}")
-            false
-        }
-    }
-
-    override fun appIcon(packageName: String): Bitmap? = try {
-        val info = packageManager.getApplicationInfo(packageName, 0)
-        val drawable = packageManager.getApplicationIcon(info)
-        val width = drawable.intrinsicWidth.takeIf { it > 0 } ?: 96
-        val height = drawable.intrinsicHeight.takeIf { it > 0 } ?: 96
-        Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { bitmap ->
-            drawable.setBounds(0, 0, width, height)
-            drawable.draw(Canvas(bitmap))
-        }
-    } catch (t: Throwable) {
-        null
-    }
-
-    override fun openAppSettings(packageName: String) {
-        try {
-            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
-        } catch (t: Throwable) {
-            toastFallback("Android Settings couldn't be opened.")
-        }
-    }
-
-    override fun uninstallPackage(packageName: String) {
-        try {
-            startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:$packageName")))
-        } catch (t: Throwable) {
-            openAppSettings(packageName)
-        }
-    }
 
     // ---------------- Default Home app (launcher) ----------------
     override fun isDefaultLauncher(): Boolean = try {

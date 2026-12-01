@@ -19,10 +19,9 @@ import java.io.File
 
 /** The system (emblem) menu at the far left of the menu bar. */
 fun systemMenu(desk: DesktopController): MenuDef = MenuDef("", glyph = Glyph.Emblem, entries = entries {
-    item("About This Device") { desk.launch(AppIds.SYSINFO) }
+    item("About This Mac") { desk.launch(AppIds.SYSINFO) }
     separator()
     item("System Settings…", Shortcut(Key.Comma, alt = true)) { desk.launch(AppIds.SETTINGS) }
-    item("App Store…") { desk.launch(AppIds.STORE) }
     separator()
     submenu("Recent Items") {
         if (desk.recentItems.isEmpty()) item("No Recent Items", enabled = false) {}

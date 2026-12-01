@@ -115,7 +115,7 @@ fun FilesApp(win: DeskWindow) {
                 }
             }
             FormSection("Locations") {
-                listOf("Desktop" to fs.desktop, "Documents" to fs.documents, "Downloads" to fs.downloads, "Pictures" to fs.pictures, "Music" to fs.music, "Applications" to fs.applications).forEach { (n, f) ->
+                listOf("Desktop" to fs.desktop, "Documents" to fs.documents, "Downloads" to fs.downloads, "Pictures" to fs.pictures, "Music" to fs.music).forEach { (n, f) ->
                     FormRow(n, detail = "${f.listFiles()?.count { !it.name.startsWith(".") } ?: 0} items") {
                         PushButton("Open", { desk.launch(AppIds.FINDER, "file:" + f.absolutePath, newWindow = true) })
                     }
@@ -133,7 +133,7 @@ fun FilesApp(win: DeskWindow) {
                 }
                 FormRow("Connect a Folder…", divider = false) { PushButton("Connect…", { connectFolder(desk) }, Modifier.testTag("files-connect"), primary = true) }
             }
-            FormSection("Open a Single Document", footer = "The document is copied into Downloads and opened in the matching app (Notes, Photos, Music or Browser).") {
+            FormSection("Open a Single Document", footer = "The document is copied into Downloads and opened in the matching app (Notes, Photos, Music or Safari).") {
                 FormRow("Choose a document from your device", divider = false) { PushButton("Open…", { openDoc() }) }
             }
             if (desk.recentItems.isNotEmpty()) {

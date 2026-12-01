@@ -175,7 +175,7 @@ private fun spotlightResults(desk: DesktopController, q: String): List<SpotResul
     if (t.length >= 2) desk.fs.search(t, 12).forEach { e ->
         out += SpotResult(e.name, desk.fs.displayPath(desk.fs.parentOf(e.ref) ?: e.ref), { FileIcon(e, 28.dp) }) { desk.openEntry(e) }
     }
-    out += SpotResult("Search the web for “$t”", "Browser", { AppIcon(AppIds.BROWSER, 28.dp) }) {
+    out += SpotResult("Search the web for “$t”", "Safari", { AppIcon(AppIds.BROWSER, 28.dp) }) {
         desk.launch(AppIds.BROWSER, "url:https://duckduckgo.com/?q=" + java.net.URLEncoder.encode(t, "UTF-8"), newWindow = true)
     }
     return out

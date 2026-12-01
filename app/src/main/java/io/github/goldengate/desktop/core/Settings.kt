@@ -21,7 +21,6 @@ object AppIds {
     const val MUSIC = "music"
     const val SYSINFO = "sysinfo"
     const val HELP = "help"
-    const val STORE = "store"
     // Pseudo items shown in the Dock
     const val LAUNCHER = "launcher"
     const val MISSION = "mission"
@@ -29,7 +28,10 @@ object AppIds {
     const val TRASH_FULL = "trash_full"
     const val SYSTEM = "system"
 
-    val defaultDock = listOf(FINDER, LAUNCHER, STORE, BROWSER, NOTES, CALENDAR, PHOTOS, MUSIC, TERMINAL, CALCULATOR, CLOCK, FILES, SETTINGS)
+    val defaultDock = listOf(FINDER, LAUNCHER, BROWSER, NOTES, CALENDAR, PHOTOS, MUSIC, TERMINAL, CALCULATOR, CLOCK, FILES, SETTINGS)
+
+    /** App id used by builds that shipped the App Store, so old preferences can drop it. */
+    const val LEGACY_STORE = "store"
 }
 
 enum class Appearance { Light, Dark, Auto }
@@ -55,8 +57,8 @@ data class SystemSettings(
     val dockAutoHide: Boolean = false,
     val dockShowRecents: Boolean = true,
     val dockApps: List<String> = AppIds.defaultDock,
-    /** Apps shown as shortcut icons on the desktop wallpaper. */
-    val desktopApps: List<String> = listOf(AppIds.STORE),
+    /** Apps shown as shortcut icons on the desktop wallpaper. macOS starts with a clean desktop. */
+    val desktopApps: List<String> = emptyList(),
     val minimizeEffect: MinimizeEffect = MinimizeEffect.Genie,
     val uiSounds: Boolean = true,
     val uiVolume: Float = 0.55f,
@@ -93,8 +95,6 @@ data class SystemSettings(
     /** Salted SHA-256 of the account password — never the password itself. */
     val accountHash: String = "",
     val accountAvatar: Int = 0,
-    /** Open downloaded apps in a floating window over the desktop (when Android supports it). */
-    val windowedApps: Boolean = true,
 ) {
     /** True when a local account has been created on this device. */
     val accountCreated: Boolean get() = accountEmail.isNotBlank() && accountHash.isNotBlank()
@@ -122,15 +122,11 @@ class SettingsStore(context: Context) {
     private fun load(): SystemSettings {
         val d = SystemSettings()
         val p = prefs
-        // Installs created before the App Store existed kept their old Dock list. Pin the store
-        // once for them; removing it afterwards sticks.
-        val storedDock = p.getString("dockApps", null)?.split(',')?.filter { it.isNotBlank() }
+        // Drop the App Store from Dock lists saved by older builds.
+        val storedDock = p.getString("dockApps", null)?.split(',')?.filter { it.isNotBlank() && it != AppIds.LEGACY_STORE }
         val dockApps = when {
             storedDock == null -> d.dockApps
-            !p.getBoolean("storePinnedMigration", false) -> {
-                p.edit().putBoolean("storePinnedMigration", true).apply()
-                if (AppIds.STORE in storedDock) storedDock else storedDock + AppIds.STORE
-            }
+            storedDock.isEmpty() -> d.dockApps
             else -> storedDock
         }
         return SystemSettings(
@@ -150,7 +146,7 @@ class SettingsStore(context: Context) {
             dockAutoHide = p.getBoolean("dockAutoHide", d.dockAutoHide),
             dockShowRecents = p.getBoolean("dockShowRecents", d.dockShowRecents),
             dockApps = dockApps,
-            desktopApps = p.getString("desktopApps", null)?.split(',')?.filter { it.isNotBlank() } ?: d.desktopApps,
+            desktopApps = p.getString("desktopApps", null)?.split(',')?.filter { it.isNotBlank() && it != AppIds.LEGACY_STORE } ?: d.desktopApps,
             minimizeEffect = enumOr(p.getString("minimizeEffect", null), d.minimizeEffect),
             uiSounds = p.getBoolean("uiSounds", d.uiSounds),
             uiVolume = p.getFloat("uiVolume", d.uiVolume),
@@ -183,7 +179,6 @@ class SettingsStore(context: Context) {
             accountSalt = p.getString("accountSalt", d.accountSalt) ?: d.accountSalt,
             accountHash = p.getString("accountHash", d.accountHash) ?: d.accountHash,
             accountAvatar = p.getInt("accountAvatar", d.accountAvatar),
-            windowedApps = p.getBoolean("windowedApps", d.windowedApps),
         )
     }
 
@@ -238,7 +233,6 @@ class SettingsStore(context: Context) {
             putString("accountSalt", s.accountSalt)
             putString("accountHash", s.accountHash)
             putInt("accountAvatar", s.accountAvatar)
-            putBoolean("windowedApps", s.windowedApps)
         }.apply()
     }
 

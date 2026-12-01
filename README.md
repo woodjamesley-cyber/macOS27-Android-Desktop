@@ -22,7 +22,7 @@ Captured automatically by the CI screenshot tour on API 34 emulators (Pixel C ta
 <tr><td width="50%"><img src="docs/screenshots/tablet-05-system-menu.jpg" alt="System menu"><br><sub>System menu</sub></td><td width="50%"><img src="docs/screenshots/tablet-06-mission-control.jpg" alt="Mission Control with Spaces"><br><sub>Mission Control with Spaces</sub></td></tr>
 <tr><td width="50%"><img src="docs/screenshots/tablet-07-terminal-calculator.jpg" alt="Terminal running sandboxed commands"><br><sub>Terminal running sandboxed commands</sub></td><td width="50%"><img src="docs/screenshots/tablet-09-settings-dark.jpg" alt="System Settings in Dark appearance"><br><sub>System Settings in Dark appearance</sub></td></tr>
 <tr><td width="50%"><img src="docs/screenshots/tablet-10-photos.jpg" alt="Photos"><br><sub>Photos</sub></td><td width="50%"><img src="docs/screenshots/tablet-11-music.jpg" alt="Music"><br><sub>Music</sub></td></tr>
-<tr><td width="50%"><img src="docs/screenshots/tablet-12-calendar.jpg" alt="Calendar"><br><sub>Calendar</sub></td><td width="50%"><img src="docs/screenshots/tablet-14b-browser-page.jpg" alt="Browser rendering a page with System WebView"><br><sub>Browser rendering a page with System WebView</sub></td></tr>
+<tr><td width="50%"><img src="docs/screenshots/tablet-12-calendar.jpg" alt="Calendar"><br><sub>Calendar</sub></td><td width="50%"><img src="docs/screenshots/tablet-14b-browser-page.jpg" alt="Safari rendering a page with System WebView"><br><sub>Safari rendering a page with System WebView</sub></td></tr>
 <tr><td width="50%"><img src="docs/screenshots/tablet-16-launcher.jpg" alt="App launcher"><br><sub>App launcher</sub></td><td width="50%"><img src="docs/screenshots/tablet-17-spotlight-calc.jpg" alt="Spotlight with inline calculation"><br><sub>Spotlight with inline calculation</sub></td></tr>
 <tr><td width="50%"><img src="docs/screenshots/tablet-18-light-tinted-glass.jpg" alt="Light appearance with tinted glass"><br><sub>Light appearance with tinted glass</sub></td></tr>
 </table>
@@ -77,13 +77,13 @@ with genie-style animation, zoom), edge snapping to halves/quarters/fill, tiling
 Control, ⌘/Ctrl+Tab app switcher, move windows between Spaces; window positions persist across
 rotation and app restarts.
 
-**Apps (14)**
+**Apps (13)**
 
 | App | What it does |
 |---|---|
 | Finder | Browse the app's home folder and SAF-granted folders; icon/list views, sidebar, search, Quick Look, new folder/file, rename, copy/move, Trash |
 | System Settings | 17 panes; every setting persists |
-| Browser | WebView browser with tabs, address/search bar, start page, back/forward, zoom |
+| Safari | macOS-style browser: unified toolbar, tab strip and tab overview, private windows, bookmarks, Reading List, history sidebar, reader mode, find on page and downloads saved into the desktop's Downloads folder |
 | Terminal | Sandboxed shell with 24 commands, redirection, history and Tab completion |
 | Calculator | Basic + scientific modes, paper tape, keyboard input |
 | Calendar | Month view, create/edit/delete events, multiple calendars |
@@ -94,7 +94,6 @@ rotation and app restarts.
 | Music | Original generative tracks + your imported audio; library, shuffle/repeat, seek, volume |
 | System Information | Device hardware, GPU, memory, storage, software and input devices |
 | Tips | Built-in guide and shortcut reference |
-| App Store | Curated catalog of real Android apps; opens installed apps, hands others to Google Play, imports APKs into a private App Library and installs them with Android's package installer. Each install is filed in Files ▸ Applications with its download, icon and version, and the store's Apps tab shows what that storage costs |
 
 Also: Spotlight search (apps, files, settings, inline math), a full-screen app launcher, volume and
 brightness HUDs, subtle synthesized UI sounds (toggle in Settings → Sound), and an optional

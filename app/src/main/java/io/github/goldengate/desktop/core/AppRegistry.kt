@@ -17,7 +17,7 @@ object AppRegistry {
     val apps: List<AppSpec> = listOf(
         AppSpec(AppIds.FINDER, "Finder", 820f, 500f, 460f, 280f, category = "System", keywords = listOf("files", "folders", "browse")),
         AppSpec(AppIds.SETTINGS, "System Settings", 760f, 560f, 600f, 380f, singleWindow = true, category = "System", keywords = listOf("preferences", "appearance", "wallpaper", "dock")),
-        AppSpec(AppIds.BROWSER, "Browser", 940f, 620f, 420f, 300f, category = "Internet", keywords = listOf("web", "internet", "safari", "url")),
+        AppSpec(AppIds.BROWSER, "Safari", 1000f, 660f, 460f, 320f, category = "Internet", keywords = listOf("web", "internet", "browser", "url", "tabs")),
         AppSpec(AppIds.TERMINAL, "Terminal", 640f, 400f, 360f, 220f, category = "Developer", keywords = listOf("shell", "console", "command")),
         AppSpec(AppIds.CALCULATOR, "Calculator", 260f, 400f, 240f, 360f, singleWindow = true, category = "Utilities", keywords = listOf("math", "calc")),
         AppSpec(AppIds.CALENDAR, "Calendar", 860f, 580f, 560f, 400f, singleWindow = true, category = "Productivity", keywords = listOf("events", "schedule", "date")),
@@ -28,7 +28,6 @@ object AppRegistry {
         AppSpec(AppIds.MUSIC, "Music", 860f, 560f, 560f, 380f, singleWindow = true, category = "Entertainment", keywords = listOf("songs", "audio", "player")),
         AppSpec(AppIds.SYSINFO, "System Information", 640f, 500f, 480f, 360f, singleWindow = true, category = "System", keywords = listOf("about", "device", "hardware", "cpu", "gpu")),
         AppSpec(AppIds.HELP, "Tips", 560f, 520f, 420f, 360f, singleWindow = true, category = "System", keywords = listOf("help", "shortcuts", "guide")),
-        AppSpec(AppIds.STORE, "App Store", 900f, 620f, 520f, 380f, singleWindow = true, category = "System", keywords = listOf("apps", "appstore", "install", "apk", "store", "play", "download")),
     )
 
     private val byId = apps.associateBy { it.id }

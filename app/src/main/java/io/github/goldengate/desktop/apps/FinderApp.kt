@@ -161,7 +161,8 @@ fun FinderApp(win: DeskWindow) {
             separator()
             item("Open", Shortcut(Key.O), enabled = selectedEntries.isNotEmpty()) { selectedEntries.forEach { open(it) } }
             item("Get Info", Shortcut(Key.I), enabled = selectedEntries.size == 1) { showInfo(desk, selectedEntries.first(), currentRef) }
-            item("Quick Look", Shortcut(Key.Y), enabled = selectedEntries.size == 1) { quickLook = selectedEntries.first() }
+            item("Quick Look", Shortcut(Key.Spacebar), enabled = selectedEntries.size == 1) { quickLook = selectedEntries.first() }
+            item("Quick Look (⌘Y)", Shortcut(Key.Y), enabled = selectedEntries.size == 1) { quickLook = selectedEntries.first() }
             item("Rename…", enabled = selectedEntries.size == 1 && !inTrash) { renameEntry(desk, selectedEntries.first()) }
             separator()
             item(if (inTrash) "Delete Immediately…" else "Move to Trash", Shortcut(Key.Backspace), enabled = selectedEntries.isNotEmpty()) { trashSelected() }

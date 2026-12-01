@@ -210,7 +210,7 @@ private fun DesktopIcon(desk: DesktopController, e: FsEntry, pos: Offset, all: L
 
 private fun deskAppKey(appId: String) = "desktop-app:$appId"
 
-/** An app shortcut on the wallpaper (the App Store by default): double-click to open, drag to move. */
+/** An app shortcut on the wallpaper: double-click to open, drag to move. */
 @Composable
 private fun DesktopAppIcon(desk: DesktopController, appId: String, pos: Offset) {
     val density = LocalDensity.current

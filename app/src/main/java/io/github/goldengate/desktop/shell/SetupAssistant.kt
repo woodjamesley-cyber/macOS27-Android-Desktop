@@ -142,7 +142,7 @@ fun SetupAssistant(modifier: Modifier = Modifier) {
         desk.play(io.github.goldengate.desktop.audio.UiSound.Open)
         desk.notify(
             AppIds.HELP, "You're all set",
-            "Your desktop is ready. Open the App Store to download and install real Android apps, or drag the Dock's inner edge to resize it.",
+            "Your desktop is ready. Press ⌘Space for Spotlight, or drag the Dock's inner edge to resize it.",
         )
     }
 
@@ -278,7 +278,7 @@ private fun WelcomeStep() {
     listOf(
         Glyph.Dock to "A glass Dock on any edge — drag its inner edge to resize it.",
         Glyph.Grid to "Windows, Spaces and Mission Control, with mouse, keyboard and controller support.",
-        Glyph.Download to "The App Store opens real apps and keeps every APK you install in your library.",
+        Glyph.Globe to "Safari with tabs, private windows, a Reading List and downloads that land in Downloads.",
         Glyph.Lock to "A Liquid Glass lock screen with an optional passcode.",
     ).forEach { (glyph, text) ->
         Row(Modifier.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {

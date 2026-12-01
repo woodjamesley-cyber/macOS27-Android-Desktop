@@ -87,7 +87,7 @@ fun DrawScope.drawAppIcon(appId: String, dark: Boolean = false) {
 private fun iconColors(appId: String, dark: Boolean): Pair<Color, Color> = when (appId) {
     AppIds.FINDER -> Color(0xFF5AC8FA) to Color(0xFF1E6FE8)
     AppIds.SETTINGS -> Color(0xFFB8BCC6) to Color(0xFF5E636E)
-    AppIds.BROWSER -> Color(0xFF7FD4FF) to Color(0xFF2155E8)
+    AppIds.BROWSER -> Color(0xFF2FA8FF) to Color(0xFF0B4FD6)
     AppIds.TERMINAL -> Color(0xFF3A3D45) to Color(0xFF0D0E12)
     AppIds.CALCULATOR -> Color(0xFF4A4A50) to Color(0xFF1C1C20)
     AppIds.CALENDAR -> Color(0xFFFFFFFF) to Color(0xFFE9E9EE)
@@ -101,7 +101,6 @@ private fun iconColors(appId: String, dark: Boolean): Pair<Color, Color> = when 
     AppIds.MISSION -> Color(0xFF7A86A8) to Color(0xFF353C55)
     AppIds.TRASH, AppIds.TRASH_FULL -> Color(0x00FFFFFF) to Color(0x00FFFFFF)
     AppIds.HELP -> Color(0xFFFFE27A) to Color(0xFFFFA928)
-    AppIds.STORE -> Color(0xFF3E8BFF) to Color(0xFF1338B8)
     else -> Color(0xFF9AA0AE) to Color(0xFF555B69)
 }
 
@@ -133,11 +132,29 @@ private fun DrawScope.drawSymbol(appId: String, dark: Boolean) {
             drawCircle(Color(0xFFD6D9E0), 2.2f * u, Offset(cx, cy))
         }
         AppIds.BROWSER -> {
+            // Safari's compass: a dial with a red north needle and a white south needle.
             val c = Offset(w / 2, h / 2)
-            drawCircle(white.copy(alpha = 0.95f), 8.2f * u, c, style = Stroke(1.3f * u))
-            drawOval(white.copy(alpha = 0.9f), o(8.6f, 3.8f), Size(6.8f * u, 16.4f * u), style = Stroke(1.1f * u))
-            drawLine(white.copy(alpha = 0.9f), o(3.8f, 12f), o(20.2f, 12f), 1.1f * u)
-            rotate(-25f, c) { drawOval(Color(0xFFFFD36E), o(1.5f, 10.4f), Size(21f * u, 3.2f * u), style = Stroke(1.2f * u)) }
+            drawCircle(white.copy(alpha = 0.92f), 8.6f * u, c, style = Stroke(1.2f * u))
+            for (i in 0 until 12) {
+                val a = i * 30.0 * PI / 180
+                drawLine(
+                    white.copy(alpha = 0.55f),
+                    Offset((c.x + cos(a) * 7.2f * u).toFloat(), (c.y + sin(a) * 7.2f * u).toFloat()),
+                    Offset((c.x + cos(a) * 8.0f * u).toFloat(), (c.y + sin(a) * 8.0f * u).toFloat()),
+                    0.5f * u,
+                )
+            }
+            rotate(45f, c) {
+                val north = Path().apply {
+                    moveTo(c.x, c.y - 6.6f * u); lineTo(c.x + 2.6f * u, c.y); lineTo(c.x - 2.6f * u, c.y); close()
+                }
+                drawPath(north, Color(0xFFFF453A))
+                val south = Path().apply {
+                    moveTo(c.x, c.y + 6.6f * u); lineTo(c.x + 2.6f * u, c.y); lineTo(c.x - 2.6f * u, c.y); close()
+                }
+                drawPath(south, white.copy(alpha = 0.95f))
+            }
+            drawCircle(Color(0xFF0B4FD6), 1.2f * u, c)
         }
         AppIds.TERMINAL -> {
             val green = Color(0xFFE6E6E6)
@@ -240,18 +257,6 @@ private fun DrawScope.drawSymbol(appId: String, dark: Boolean) {
                 drawCircle(Color(0xFFF2F2F7), 2.4f * u, o(10f, 5.5f)); drawCircle(Color(0xFFDDE3EC), 2.2f * u, o(13.5f, 4.8f)); drawCircle(Color(0xFFE9EDF3), 2f * u, o(15.5f, 6.2f))
             }
             drawRoundRect(Color(0xCCFFFFFF), o(4f, 5f), Size(16f * u, 1.6f * u), CornerRadius(0.8f * u))
-        }
-        AppIds.STORE -> {
-            // A glass shopping bag with a plus, drawn for this project.
-            val bag = Path().apply {
-                moveTo(4.5f * u, 8f * u); lineTo(19.5f * u, 8f * u); lineTo(18.5f * u, 20f * u)
-                lineTo(5.5f * u, 20f * u); close()
-            }
-            drawPath(bag, Brush.verticalGradient(listOf(Color(0x66FFFFFF), Color(0x22FFFFFF))))
-            drawPath(bag, white.copy(alpha = 0.9f), style = Stroke(0.7f * u))
-            drawArc(white.copy(alpha = 0.9f), -180f, 180f, false, o(8f, 4.4f), Size(8f * u, 7.2f * u), style = Stroke(0.9f * u))
-            drawLine(white, o(12f, 11.5f), o(12f, 16.5f), 1.4f * u)
-            drawLine(white, o(9.5f, 14f), o(14.5f, 14f), 1.4f * u)
         }
         AppIds.HELP -> {
             drawCircle(white.copy(alpha = 0.95f), 5.5f * u, o(12f, 10f))

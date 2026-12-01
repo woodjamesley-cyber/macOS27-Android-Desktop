@@ -416,14 +416,6 @@ private fun DockPane(desk: DesktopController) {
         Toggle("Show items on desktop", s.showDesktopIcons) { v -> desk.set { it.copy(showDesktopIcons = v) } }
         SliderRow("Icon size", s.desktopIconSize, 40f..96f, divider = false) { v -> desk.set { it.copy(desktopIconSize = v) } }
     }
-    FormSection(
-        "App Windows",
-        footer = "Android never lets one app draw another app's screen inside itself, so downloaded apps open in a floating window over the desktop on devices that support windows (desktop mode, DeX, Chromebooks). Other devices open them full screen.",
-    ) {
-        Toggle("Open downloaded apps in a window", s.windowedApps, detail = "Keeps the desktop visible behind the app instead of switching to it full screen", tag = "windowed-apps", divider = false) { v ->
-            desk.set { it.copy(windowedApps = v) }
-        }
-    }
 }
 
 @Composable
@@ -533,7 +525,7 @@ private fun PrivacyPane(desk: DesktopController) {
         FormRow("Nearby devices (Bluetooth status)", detail = if (desk.status.hasBluetoothPermission) "Allowed" else "Not allowed") {
             if (!desk.status.hasBluetoothPermission) PushButton("Allow…", { desk.bridge?.requestBluetoothPermission { desk.status.refreshBluetooth() } })
         }
-        FormRow("Network state & Internet", detail = "Used for the Wi‑Fi indicator and the Browser.")
+        FormRow("Network state & Internet", detail = "Used for the Wi‑Fi indicator and Safari.")
         FormRow("App permissions in Android Settings", divider = false) { PushButton("Open…", { desk.bridge?.openSystemPanel(SystemPanel.AppDetails) }) }
     }
     FormSection("Data", footer = "Nothing leaves your device. There are no analytics, accounts or trackers.") {
