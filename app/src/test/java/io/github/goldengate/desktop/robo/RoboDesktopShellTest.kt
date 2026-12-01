@@ -50,8 +50,8 @@ class RoboDesktopShellTest {
 
     @Test fun menuBarMenusOpenAndExecute() {
         compose.tap("menubar-system")
-        compose.waitTag("menu-item-About This Device")
-        compose.tap("menu-item-About This Device")
+        compose.waitTag("menu-item-About This Mac")
+        compose.tap("menu-item-About This Mac")
         compose.waitTag("window-sysinfo").assertIsDisplayed()
         compose.tap("menubar-Window")
         compose.waitTag("menu-panel-0")
