@@ -4,8 +4,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -30,11 +32,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.goldengate.desktop.core.DesktopController
@@ -59,6 +64,7 @@ import io.github.goldengate.desktop.ui.FileIcon
 import io.github.goldengate.desktop.ui.Glyph
 import io.github.goldengate.desktop.ui.HSeparator
 import io.github.goldengate.desktop.ui.LocalDesktop
+import io.github.goldengate.desktop.ui.PushButton
 import io.github.goldengate.desktop.ui.SidebarHeader
 import io.github.goldengate.desktop.ui.SidebarItem
 import io.github.goldengate.desktop.ui.ToolbarButton
@@ -205,19 +211,21 @@ fun FinderApp(win: DeskWindow) {
         title = title,
         subtitle = if (loadError == null) "${sorted.size} item${if (sorted.size == 1) "" else "s"}" else null,
         sidebar = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                SidebarHeader("Favorites")
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 8.dp)) {
+                SidebarHeader("Favourites")
+                val blue = Color(0xFF0A84FF)
                 val favs = listOf(
-                    Triple("Recents", Glyph.Clock, RECENTS_KEY),
-                    Triple("Desktop", Glyph.Desktop, "file:" + fs.desktop.absolutePath),
-                    Triple("Documents", Glyph.Doc, "file:" + fs.documents.absolutePath),
-                    Triple("Downloads", Glyph.Download, "file:" + fs.downloads.absolutePath),
-                    Triple("Pictures", Glyph.Image, "file:" + fs.pictures.absolutePath),
-                    Triple("Music", Glyph.Music, "file:" + fs.music.absolutePath),
-                    Triple(desk.settings.userName.ifBlank { "Home" }, Glyph.House, "file:" + fs.home.absolutePath),
+                    Triple("Recents", Glyph.Clock, RECENTS_KEY) to blue,
+                    Triple("Desktop", Glyph.Desktop, "file:" + fs.desktop.absolutePath) to Color(0xFF5856D6),
+                    Triple("Documents", Glyph.Doc, "file:" + fs.documents.absolutePath) to blue,
+                    Triple("Downloads", Glyph.Download, "file:" + fs.downloads.absolutePath) to blue,
+                    Triple("Pictures", Glyph.Image, "file:" + fs.pictures.absolutePath) to Color(0xFFAF52DE),
+                    Triple("Music", Glyph.Music, "file:" + fs.music.absolutePath) to Color(0xFFFF375F),
+                    Triple(desk.settings.userName.ifBlank { "Home" }, Glyph.House, "file:" + fs.home.absolutePath) to blue,
                 )
-                favs.forEach { (label, g, key) ->
-                    SidebarItem(label, g, c.accent, current == key, { navigate(key) }, Modifier.testTag("finder-sidebar-$label"), onSecondary = { p ->
+                favs.forEach { (fav, tint) ->
+                    val (label, g, key) = fav
+                    SidebarItem(label, g, tint, current == key, { navigate(key) }, Modifier.testTag("finder-sidebar-$label"), onSecondary = { p ->
                         desk.showContextMenu(p, entries { item("Open in New Window") { desk.launch(io.github.goldengate.desktop.core.AppIds.FINDER, key, true) } })
                     })
                 }
@@ -244,20 +252,20 @@ fun FinderApp(win: DeskWindow) {
         },
         toolbar = {
             ToolbarGroup {
-                ToolbarButton(Glyph.Grid, { listMode = false }, active = !listMode, description = "Icons")
-                ToolbarButton(Glyph.ListView, { listMode = true }, active = listMode, description = "List")
+                ToolbarButton(Glyph.Grid, { listMode = false }, active = !listMode, description = "as Icons")
+                ToolbarButton(Glyph.ListView, { listMode = true }, active = listMode, description = "as List")
             }
             Spacer(Modifier.width(6.dp))
             ToolbarGroup {
-                var anchorHolder by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+                var anchorHolder by remember { mutableStateOf(Offset.Zero) }
                 ToolbarButton(Glyph.Sort, {
                     desk.showContextMenu(anchorHolder, entries { header("Sort By"); FinderSort.entries.forEach { s -> item(s.label, checked = sort == s) { sort = s } } })
-                }, Modifier.onGloballyPositioned { anchorHolder = it.positionInRoot() + androidx.compose.ui.geometry.Offset(0f, it.size.height.toFloat()) }, description = "Sort")
+                }, Modifier.onGloballyPositioned { anchorHolder = it.positionInRoot() + Offset(0f, it.size.height.toFloat()) }, description = "Sort")
                 ToolbarButton(Glyph.Plus, { newFolder() }, enabled = !inTrash && currentRef != null, description = "New Folder")
                 if (inTrash) ToolbarButton(Glyph.Trash, { desk.confirmEmptyTrash() }, enabled = sorted.isNotEmpty(), description = "Empty Trash")
             }
             Spacer(Modifier.width(6.dp))
-            DeskTextField(search, { search = it }, Modifier.width(150.dp).testTag("finder-search"), placeholder = "Search", glyph = Glyph.Search, rounded = 14.dp)
+            DeskTextField(search, { search = it }, Modifier.width(140.dp).testTag("finder-search"), placeholder = "Search", glyph = Glyph.Search, rounded = 14.dp)
         },
     ) {
         Column(Modifier.fillMaxSize()) {
@@ -282,7 +290,7 @@ fun FinderApp(win: DeskWindow) {
                     loadError != null -> EmptyState(Glyph.Lock, "Can't open this folder", loadError ?: "", Modifier.align(Alignment.Center))
                     sorted.isEmpty() -> EmptyState(if (inTrash) Glyph.Trash else Glyph.Folder, if (search.isNotBlank()) "No results" else if (inTrash) "Trash is empty" else "This folder is empty",
                         if (search.isNotBlank()) "Nothing matches “$search”." else "", Modifier.align(Alignment.Center))
-                    listMode -> FinderList(sorted, selection, inTrash, desk, currentRef, ::open)
+                    listMode -> FinderList(sorted, selection, inTrash, desk, currentRef, sort, { sort = it }, ::open)
                     else -> FinderGrid(sorted, selection, inTrash, desk, currentRef, ::open)
                 }
             }
@@ -305,19 +313,29 @@ fun FinderApp(win: DeskWindow) {
 @Composable
 private fun FinderGrid(items: List<FsEntry>, selection: MutableList<String>, inTrash: Boolean, desk: DesktopController, parent: FsRef?, open: (FsEntry) -> Unit) {
     val c = Desk.colors
-    LazyVerticalGrid(GridCells.Adaptive(96.dp), Modifier.fillMaxSize().padding(8.dp)) {
+    LazyVerticalGrid(
+        GridCells.Adaptive(100.dp),
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
         items(items, key = { it.ref.key }) { e ->
             val sel = e.ref.key in selection
             Column(
-                Modifier.padding(4.dp)
+                Modifier.fillMaxWidth()
                     .entryGestures(e, selection, inTrash, desk, parent, open)
                     .testTag("finder-item-${e.name}"),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Box(Modifier.clip(RoundedCornerShape(6.dp)).background(if (sel) c.controlFillPressed else Color.Transparent).padding(4.dp)) { FileIcon(e, 56.dp) }
+                Box(
+                    Modifier.clip(RoundedCornerShape(10.dp))
+                        .background(if (sel) c.accent.copy(alpha = if (c.dark) 0.36f else 0.22f) else Color.Transparent)
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                ) { FileIcon(e, 60.dp) }
                 DeskText(
-                    e.name, Desk.type.caption.copy(textAlign = TextAlign.Center), color = if (sel) Color.White else c.text, maxLines = 2,
-                    modifier = Modifier.padding(top = 3.dp).clip(RoundedCornerShape(4.dp)).background(if (sel) c.accent else Color.Transparent).padding(horizontal = 4.dp, vertical = 1.dp),
+                    e.name, Desk.type.caption.copy(fontSize = Desk.type.caption.fontSize, textAlign = TextAlign.Center), color = if (sel) Color.White else c.text, maxLines = 2,
+                    modifier = Modifier.padding(top = 4.dp).clip(RoundedCornerShape(5.dp)).background(if (sel) c.accent else Color.Transparent).padding(horizontal = 5.dp, vertical = 1.dp),
                 )
             }
         }
@@ -325,25 +343,28 @@ private fun FinderGrid(items: List<FsEntry>, selection: MutableList<String>, inT
 }
 
 @Composable
-private fun FinderList(items: List<FsEntry>, selection: MutableList<String>, inTrash: Boolean, desk: DesktopController, parent: FsRef?, open: (FsEntry) -> Unit) {
+private fun FinderList(
+    items: List<FsEntry>, selection: MutableList<String>, inTrash: Boolean, desk: DesktopController, parent: FsRef?,
+    sort: FinderSort, onSort: (FinderSort) -> Unit, open: (FsEntry) -> Unit,
+) {
     val c = Desk.colors
     val df = remember { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT) }
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
-            DeskText("Name", Desk.type.small, color = c.secondaryText, modifier = Modifier.weight(1f))
-            DeskText("Date Modified", Desk.type.small, color = c.secondaryText, modifier = Modifier.width(150.dp))
-            DeskText("Size", Desk.type.small, color = c.secondaryText, modifier = Modifier.width(70.dp))
-            DeskText("Kind", Desk.type.small, color = c.secondaryText, modifier = Modifier.width(110.dp))
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+            ListHeader("Name", sort == FinderSort.Name, Modifier.weight(1f)) { onSort(FinderSort.Name) }
+            ListHeader("Date Modified", sort == FinderSort.Date, Modifier.width(150.dp)) { onSort(FinderSort.Date) }
+            ListHeader("Size", sort == FinderSort.Size, Modifier.width(70.dp)) { onSort(FinderSort.Size) }
+            ListHeader("Kind", sort == FinderSort.Kind, Modifier.width(110.dp)) { onSort(FinderSort.Kind) }
         }
         HSeparator()
-        LazyColumn(Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 2.dp)) {
             itemsIndexed(items, key = { _, e -> e.ref.key }) { i, e ->
                 val sel = e.ref.key in selection
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 6.dp).clip(RoundedCornerShape(5.dp))
-                        .background(when { sel -> c.accent; i % 2 == 1 -> c.controlFill.copy(alpha = 0.5f); else -> Color.Transparent })
+                        .background(when { sel -> c.accent; i % 2 == 1 -> c.controlFill.copy(alpha = 0.35f); else -> Color.Transparent })
                         .entryGestures(e, selection, inTrash, desk, parent, open)
-                        .padding(horizontal = 6.dp, vertical = 3.dp)
+                        .padding(horizontal = 6.dp, vertical = 4.dp)
                         .testTag("finder-row-${e.name}"),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -358,6 +379,20 @@ private fun FinderList(items: List<FsEntry>, selection: MutableList<String>, inT
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ListHeader(label: String, active: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Row(
+        modifier.desktopGestures(key = "sort-$label", onTap = onClick).padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        DeskText(
+            label,
+            Desk.type.small.copy(fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal),
+            color = if (active) Desk.colors.text else Desk.colors.secondaryText, maxLines = 1,
+        )
     }
 }
 
@@ -405,7 +440,7 @@ fun renameEntry(desk: DesktopController, e: FsEntry) {
     }
 }
 
-/** Quick Look: a lightweight preview for images and text. */
+/** Quick Look: a floating preview panel for images and text, styled like macOS Quick Look. */
 @Composable
 private fun QuickLookSheet(e: FsEntry, desk: DesktopController, onClose: () -> Unit) {
     val c = Desk.colors
@@ -415,22 +450,36 @@ private fun QuickLookSheet(e: FsEntry, desk: DesktopController, onClose: () -> U
             text = withContext(Dispatchers.IO) { runCatching { desk.fs.readText(e.ref, 20_000) }.getOrElse { "Preview unavailable." } }
         }
     }
-    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)).desktopGestures(key = "ql-bg", onTap = onClose).testTag("quicklook")) {
+    val shape = RoundedCornerShape(14.dp)
+    Box(
+        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.32f))
+            .desktopGestures(key = "ql-bg", onTap = onClose).testTag("quicklook"),
+        contentAlignment = Alignment.Center,
+    ) {
         Column(
-            Modifier.align(Alignment.Center).fillMaxWidth(0.8f).height(320.dp).clip(RoundedCornerShape(12.dp)).background(c.windowBackground),
+            Modifier.padding(horizontal = 18.dp, vertical = 10.dp).fillMaxWidth(0.86f).fillMaxHeight(0.84f)
+                .shadow(28.dp, shape, clip = false, ambientColor = Color.Black.copy(alpha = 0.40f), spotColor = Color.Black.copy(alpha = 0.32f))
+                .clip(shape).background(c.windowBackground),
         ) {
-            Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                DeskText(e.name, Desk.type.bodyStrong, color = c.text, maxLines = 1, modifier = Modifier.weight(1f))
-                DeskText("Open", Desk.type.body, color = c.accent, modifier = Modifier.desktopGestures(key = "ql-open", onTap = { onClose(); desk.openEntry(e) }).padding(4.dp))
+            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                FileIcon(e, 26.dp)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    DeskText(e.name, Desk.type.bodyStrong, color = c.text, maxLines = 1)
+                    DeskText("${e.kind.label} · ${if (e.isDirectory) "Folder" else FileSystem.formatSize(e.size)}", Desk.type.caption, color = c.secondaryText, maxLines = 1)
+                }
+                Spacer(Modifier.width(10.dp))
+                PushButton("Open", { onClose(); desk.openEntry(e) }, primary = true, modifier = Modifier.testTag("ql-open"))
             }
             HSeparator()
-            Box(Modifier.fillMaxSize().padding(12.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxSize().background(if (c.dark) Color(0x33000000) else Color(0x66FFFFFF)).padding(16.dp), contentAlignment = Alignment.Center) {
                 when {
-                    e.kind == FileKind.Image -> FileIcon(e, 260.dp)
+                    e.kind == FileKind.Image -> FileIcon(e, 250.dp)
                     text != null -> DeskText(text!!, Desk.type.mono, color = c.text, modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()))
                     else -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                         FileIcon(e, 96.dp)
-                        DeskText("${e.kind.label} · ${FileSystem.formatSize(e.size)}", Desk.type.caption, color = c.secondaryText)
+                        DeskText(e.kind.label, Desk.type.bodyStrong, color = c.text, modifier = Modifier.padding(top = 10.dp))
+                        DeskText("No preview available", Desk.type.caption, color = c.secondaryText)
                     }
                 }
             }

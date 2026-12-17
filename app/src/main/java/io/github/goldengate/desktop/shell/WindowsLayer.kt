@@ -10,10 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -27,10 +24,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -57,8 +58,8 @@ import kotlin.math.sqrt
 
 /**
  * Renders every window. Windows are never removed from composition while they exist (even when
- * minimized or on another Space), so their in-app state (scroll position, text, web page…) is
- * preserved exactly like a real desktop.
+ * minimized or on another Space), so their in-app state (scroll position, text, web page…)
+ * is preserved exactly like a real desktop.
  */
 @Composable
 fun WindowsLayer(modifier: Modifier = Modifier) {
@@ -75,19 +76,39 @@ fun WindowsLayer(modifier: Modifier = Modifier) {
         val screenW = maxWidth.value
         val layout = if (mission) missionLayout(wm.visibleOrdered(), wm.area) else emptyMap()
 
-        // Live snap preview (glass) while dragging a window to an edge.
-        desk.snapPreview?.let { b ->
-            GlassSurface(
-                Modifier.offset(b.x.dp + 4.dp, b.y.dp + 4.dp).size((b.w - 8f).dp, (b.h - 8f).dp),
-                cornerRadius = Tokens.windowRadius, material = GlassMaterial.Clear,
-            )
-        }
+        // Live snap preview while dragging a window to an edge (macOS shows an accent-tinted
+        // translucent preview of the target area).
+        desk.snapPreview?.let { b -> SnapPreview(b) }
         for (win in wm.windows.toList()) {
             key(win.id) {
                 WindowFrame(win, screenW, spaceAnim, layout[win.id])
             }
         }
     }
+}
+
+/** macOS-style drag-to-snap preview: a rounded, accent-tinted pane with a crisp accent edge. */
+@Composable
+private fun SnapPreview(b: Bounds) {
+    val c = Desk.colors
+    val shape = RoundedCornerShape(Tokens.windowRadius + 2.dp)
+    Box(
+        Modifier
+            .offset(b.x.dp + 4.dp, b.y.dp + 4.dp)
+            .size((b.w - 8f).dp, (b.h - 8f).dp)
+            .shadow(18.dp, shape, clip = false, ambientColor = c.shadow, spotColor = c.shadow)
+            .clip(shape)
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        c.accent.copy(alpha = if (c.dark) 0.30f else 0.22f),
+                        c.accent.copy(alpha = if (c.dark) 0.20f else 0.13f),
+                    )
+                )
+            )
+            .border(1.5.dp, c.accent.copy(alpha = 0.60f), shape)
+            .testTag("snap-preview"),
+    )
 }
 
 /** Mission Control: arrange windows in a grid that preserves aspect ratios. */
@@ -121,7 +142,7 @@ private fun WindowFrame(win: DeskWindow, screenW: Float, spaceAnim: Float, missi
 
     // Open animation.
     val appear = remember { Animatable(if (reduce) 1f else 0f) }
-    LaunchedEffect(Unit) { appear.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 520f)) }
+    LaunchedEffect(Unit) { appear.animateTo(1f, spring(dampingRatio = 0.76f, stiffness = 560f)) }
     // Close animation.
     val closeP by animateFloatAsState(if (win.closing) 1f else 0f, tween(if (reduce) 0 else 170), label = "close")
     // Minimize (genie approximation): 0 = normal, 1 = in the Dock.
@@ -132,10 +153,30 @@ private fun WindowFrame(win: DeskWindow, screenW: Float, spaceAnim: Float, missi
     // Mission Control interpolation.
     val mcP by animateFloatAsState(if (missionTarget != null) 1f else 0f, if (reduce) tween(0) else spring(dampingRatio = 0.86f, stiffness = 300f), label = "mc")
     val target = missionTarget ?: win.bounds
-    val radius = if (win.zoomed) Tokens.windowRadius else Tokens.windowRadius
-    val shape = RoundedCornerShape(radius)
-    val elevation = if (active) 30.dp else 12.dp
+    val shape = RoundedCornerShape(Tokens.windowRadius)
     val dockTarget = desk.dockIconCenters["win:${win.id}"] ?: desk.dockIconCenters[win.appId] ?: desk.dockIconCenters["trash"]
+
+    // macOS window shadow: a wide soft ambient shadow plus a tight contact shadow. The focused
+    // window casts a deeper shadow; inactive windows recede.
+    val outerElevation = when { mcP > 0.5f -> 14.dp; active -> 26.dp; else -> 13.dp }
+    val contactElevation = when { mcP > 0.5f -> 3.dp; active -> 5.dp; else -> 2.dp }
+    val outerAlpha = if (active) (if (c.dark) 0.58f else 0.32f) else (if (c.dark) 0.36f else 0.18f)
+    val contactAlpha = if (active) (if (c.dark) 0.46f else 0.22f) else (if (c.dark) 0.26f else 0.11f)
+    val outerColor = Color.Black.copy(alpha = outerAlpha)
+    val contactColor = Color.Black.copy(alpha = contactAlpha)
+    // Hairline rim: bright top edge (thicker glass lip), darker bottom edge so the window reads
+    // against both light and dark wallpapers.
+    val rimBrush = Brush.verticalGradient(
+        if (c.dark) listOf(
+            Color.White.copy(alpha = if (active) 0.26f else 0.14f),
+            Color.White.copy(alpha = 0.08f),
+            Color.Black.copy(alpha = 0.42f),
+        ) else listOf(
+            Color.Black.copy(alpha = if (active) 0.12f else 0.08f),
+            Color.Black.copy(alpha = 0.15f),
+            Color.Black.copy(alpha = if (active) 0.26f else 0.18f),
+        )
+    )
 
     Box(
         Modifier
@@ -178,10 +219,25 @@ private fun WindowFrame(win: DeskWindow, screenW: Float, spaceAnim: Float, missi
                 translationX = tx; translationY = ty
                 scaleX = sx; scaleY = sy
             }
-            .shadow(if (mcP > 0.5f) 18.dp else elevation, shape, clip = false, ambientColor = c.shadow, spotColor = c.shadow)
+            .shadow(outerElevation, shape, clip = false, ambientColor = outerColor, spotColor = outerColor)
+            .shadow(contactElevation, shape, clip = false, ambientColor = contactColor, spotColor = contactColor)
             .clip(shape)
             .background(c.windowBackground)
-            .border(0.5.dp, if (c.dark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.12f), shape)
+            .border(0.75.dp, rimBrush, shape)
+            .drawWithContent {
+                drawContent()
+                // Thin specular lip along the top edge, like light catching the window's glass rim.
+                drawRoundRect(
+                    brush = Brush.verticalGradient(
+                        0f to Color.White.copy(alpha = if (c.dark) 0.16f else 0.70f),
+                        1f to Color.Transparent,
+                        startY = 0f,
+                        endY = 3.dp.toPx(),
+                    ),
+                    cornerRadius = CornerRadius(Tokens.windowRadius.toPx()),
+                    style = Stroke(1.6.dp.toPx()),
+                )
+            }
             .focusOnPress { if (!win.minimized) desk.wm.focus(win.id) }
             .testTag("window-${win.appId}"),
     ) {
@@ -215,4 +271,3 @@ private fun WindowFrame(win: DeskWindow, screenW: Float, spaceAnim: Float, missi
         }
     }
 }
-

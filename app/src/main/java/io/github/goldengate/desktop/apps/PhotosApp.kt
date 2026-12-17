@@ -8,18 +8,24 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -43,7 +49,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.goldengate.desktop.core.AppIds
 import io.github.goldengate.desktop.core.DeskWindow
 import io.github.goldengate.desktop.core.Shortcut
@@ -59,19 +68,22 @@ import io.github.goldengate.desktop.shell.WindowScaffold
 import io.github.goldengate.desktop.ui.DeskText
 import io.github.goldengate.desktop.ui.EmptyState
 import io.github.goldengate.desktop.ui.Glyph
+import io.github.goldengate.desktop.ui.GlyphIcon
 import io.github.goldengate.desktop.ui.LocalDesktop
 import io.github.goldengate.desktop.ui.SegmentedControl
+import io.github.goldengate.desktop.ui.SidebarHeader
 import io.github.goldengate.desktop.ui.SidebarItem
 import io.github.goldengate.desktop.ui.Thumbnails
 import io.github.goldengate.desktop.ui.ToolbarButton
 import io.github.goldengate.desktop.ui.desktopGestures
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 @Composable
@@ -80,14 +92,18 @@ fun PhotosApp(win: DeskWindow) {
     val fs = desk.fs
     val c = Desk.colors
     val arg = rememberWindowArgument(win)
-    var album by remember { mutableIntStateOf(0) } // 0 library, 1 favourites, 2 recents
+    var album by remember { mutableIntStateOf(0) } // 0 library, 1 favourites, 2 recents, 3 samples album
+    var scale by remember { mutableIntStateOf(2) } // 0 Years, 1 Months, 2 All Photos
     var viewing by remember { mutableStateOf<FsEntry?>(null) }
     var zoomStep by remember { mutableIntStateOf(1) }
     var slideshow by remember { mutableStateOf(false) }
     var seeding by remember { mutableStateOf(false) }
     val prefs = remember { desk.app.getSharedPreferences("photos", android.content.Context.MODE_PRIVATE) }
     var favourites by remember { mutableStateOf(prefs.getStringSet("fav", emptySet())!!.toSet()) }
-    fun toggleFav(e: FsEntry) { favourites = if (e.ref.key in favourites) favourites - e.ref.key else favourites + e.ref.key; prefs.edit().putStringSet("fav", favourites).apply() }
+    fun toggleFav(e: FsEntry) {
+        favourites = if (e.ref.key in favourites) favourites - e.ref.key else favourites + e.ref.key
+        prefs.edit().putStringSet("fav", favourites).apply()
+    }
 
     // Seed a few original sample photos (rendered from the procedural wallpapers) the first time.
     LaunchedEffect(Unit) {
@@ -123,6 +139,7 @@ fun PhotosApp(win: DeskWindow) {
     val shown = when (album) {
         1 -> all.filter { it.ref.key in favourites }
         2 -> all.filter { System.currentTimeMillis() - it.modified < 30L * 86_400_000L }
+        3 -> all.filter { (it.ref as? FsRef.Local)?.file?.parentFile?.name == "Samples" }
         else -> all
     }
 
@@ -179,22 +196,29 @@ fun PhotosApp(win: DeskWindow) {
 
     WindowScaffold(
         title = viewing?.name ?: "Photos",
-        subtitle = if (viewing == null) "${shown.size} items" else null,
+        subtitle = if (viewing == null) "${shown.size} ${if (shown.size == 1) "Photo" else "Photos"}" else null,
         sidebar = {
-            SidebarItem("Library", Glyph.Image, Color(0xFF0A84FF), album == 0, { album = 0; viewing = null })
-            SidebarItem("Favourites", Glyph.StarFill, Color(0xFFFF9F0A), album == 1, { album = 1; viewing = null })
-            SidebarItem("Recents", Glyph.Clock, Color(0xFF0A84FF), album == 2, { album = 2; viewing = null })
+            SidebarHeader("Library")
+            SidebarItem("Library", Glyph.Image, Color(0xFF0A84FF), album == 0, { album = 0; viewing = null }, badge = all.size.toString(), filledIcon = true)
+            SidebarItem("Favourites", Glyph.StarFill, Color(0xFFFF9F0A), album == 1, { album = 1; viewing = null }, badge = favourites.size.toString(), filledIcon = true)
+            SidebarItem("Recents", Glyph.Clock, Color(0xFF30B0C7), album == 2, { album = 2; viewing = null }, filledIcon = true)
+            SidebarHeader("Albums")
+            SidebarItem("Samples", Glyph.Folder, Color(0xFF30B0C7), album == 3, { album = 3; viewing = null }, filledIcon = true)
         },
         toolbar = {
             if (viewing != null) {
                 ToolbarButton(Glyph.ChevronLeft, { viewing = null; slideshow = false }, description = "Back")
-                ToolbarButton(if (viewing?.ref?.key in favourites) Glyph.StarFill else Glyph.Star, { viewing?.let { toggleFav(it) } }, description = "Favourite")
+                ToolbarButton(
+                    if (viewing?.ref?.key in favourites) Glyph.StarFill else Glyph.Star,
+                    { viewing?.let { toggleFav(it) } },
+                    active = viewing?.ref?.key in favourites, description = "Favourite",
+                )
                 ToolbarButton(Glyph.Minus, { zoomStep = (zoomStep - 1).coerceAtLeast(1) }, description = "Zoom out")
                 ToolbarButton(Glyph.Plus, { zoomStep = (zoomStep + 1).coerceAtMost(4) }, description = "Zoom in")
-                ToolbarButton(if (slideshow) Glyph.Pause else Glyph.Play, { slideshow = !slideshow }, description = "Slideshow")
+                ToolbarButton(if (slideshow) Glyph.Pause else Glyph.Play, { slideshow = !slideshow }, active = slideshow, description = "Slideshow")
                 ToolbarButton(Glyph.Trash, { viewing?.let { desk.trash(listOf(it.ref)); viewing = null } }, description = "Delete")
             } else {
-                SegmentedControl(listOf("Years", "Months", "All Photos"), 2, {})
+                SegmentedControl(listOf("Years", "Months", "All Photos"), scale, { scale = it })
                 Spacer(Modifier.width(8.dp))
                 ToolbarButton(Glyph.Download, { import() }, Modifier.testTag("photos-import"), description = "Import")
                 ToolbarButton(Glyph.Play, { viewing = shown.firstOrNull(); slideshow = viewing != null }, enabled = shown.isNotEmpty(), description = "Slideshow")
@@ -205,24 +229,68 @@ fun PhotosApp(win: DeskWindow) {
         if (v != null) {
             PhotoViewer(v, zoomStep, onZoom = { zoomStep = it }, onSwipe = { step(it) })
         } else if (shown.isEmpty()) {
-            EmptyState(Glyph.Image, if (seeding) "Preparing sample photos…" else "No Photos", if (album == 1) "Tap the star while viewing a photo to add it here." else "Import photos with the download button. Only the photos you choose are shared with this app.")
+            EmptyState(
+                Glyph.Image,
+                if (seeding) "Preparing sample photos…" else if (album == 1) "No Favourites" else "No Photos",
+                when {
+                    album == 1 -> "Tap the star while viewing a photo to add it here."
+                    album == 3 -> "Your sample album is empty."
+                    else -> "Import photos with the download button. Only the photos you choose are shared with this app."
+                },
+            )
         } else {
-            LazyVerticalGrid(GridCells.Adaptive(120.dp), Modifier.fillMaxSize().testTag("photos-grid"), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                items(shown, key = { it.ref.key }) { e ->
-                    val ctx = LocalContext.current
-                    val bmp by produceState(Thumbnails.cached(e.ref.key + "@320"), e.ref.key) { if (value == null) value = Thumbnails.load(ctx, e.ref, 320) }
-                    Box(Modifier.aspectRatio(1f).background(c.controlFill).desktopGestures(key = e.ref.key, onTap = { viewing = e }, onSecondary = { at ->
-                        desk.showContextMenu(at, entries {
-                            item("Open") { viewing = e }
-                            item(if (e.ref.key in favourites) "Unfavourite" else "Favourite") { toggleFav(e) }
-                            item("Set as Wallpaper") { (e.ref as? FsRef.Local)?.let { r -> desk.updateSettings { it.copy(customWallpaper = r.file.absolutePath) } } }
-                            separator()
-                            item("Delete", destructive = true) { desk.trash(listOf(e.ref)) }
-                        })
-                    }).testTag("photo-${e.name}")) {
-                        bmp?.let { Image(it, e.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
-                        if (e.ref.key in favourites) Box(Modifier.align(Alignment.BottomStart).padding(4.dp)) { io.github.goldengate.desktop.ui.GlyphIcon(Glyph.StarFill, Color.White, 14.dp) }
+            val groupFormat = remember(scale) { SimpleDateFormat(if (scale == 0) "yyyy" else "MMMM yyyy", Locale.getDefault()) }
+            val groups = remember(shown, scale) {
+                shown.groupBy { e -> groupFormat.format(Date(e.modified)) }.toList()
+            }
+            val cell = when (scale) { 0 -> 200.dp; 1 -> 150.dp; else -> 116.dp }
+            val corner = when (scale) { 0 -> 12.dp; 1 -> 10.dp; else -> 8.dp }
+            Column(Modifier.fillMaxSize()) {
+                LazyVerticalGrid(
+                    GridCells.Adaptive(cell),
+                    Modifier.weight(1f).fillMaxWidth().testTag("photos-grid"),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 2.dp, bottom = 16.dp),
+                ) {
+                    groups.forEach { (label, list) ->
+                        item(key = "header:$label", span = { GridItemSpan(maxLineSpan) }) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(start = 2.dp, top = 12.dp, bottom = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                DeskText(label, Desk.type.title.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold), color = c.text)
+                                Spacer(Modifier.width(8.dp))
+                                DeskText(list.size.toString(), Desk.type.caption, color = c.tertiaryText)
+                            }
+                        }
+                        items(list, key = { it.ref.key }) { e ->
+                            PhotoCell(
+                                e = e,
+                                saved = e.ref.key in favourites,
+                                corner = corner,
+                                onOpen = { viewing = e },
+                                onSecondary = { at ->
+                                    desk.showContextMenu(at, entries {
+                                        item("Open") { viewing = e }
+                                        item(if (e.ref.key in favourites) "Unfavourite" else "Favourite") { toggleFav(e) }
+                                        item("Set as Wallpaper") { (e.ref as? FsRef.Local)?.let { r -> desk.updateSettings { it.copy(customWallpaper = r.file.absolutePath) } } }
+                                        separator()
+                                        item("Delete", destructive = true) { desk.trash(listOf(e.ref)) }
+                                    })
+                                },
+                            )
+                        }
                     }
+                }
+                Box(Modifier.fillMaxWidth().height(0.5.dp).background(c.separator))
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    DeskText("${shown.size} ${if (shown.size == 1) "Photo" else "Photos"}", Desk.type.small, color = c.secondaryText)
+                    Spacer(Modifier.weight(1f))
+                    DeskText("Favourites: ${favourites.count { k -> shown.any { it.ref.key == k } }}", Desk.type.small, color = c.tertiaryText)
                 }
             }
         }
@@ -230,14 +298,33 @@ fun PhotosApp(win: DeskWindow) {
 }
 
 @Composable
-private fun PhotoViewer(e: FsEntry, zoomStep: Int, onZoom: (Int) -> Unit, onSwipe: (Int) -> Unit) {
+private fun PhotoCell(e: FsEntry, saved: Boolean, corner: Dp, onOpen: () -> Unit, onSecondary: (Offset) -> Unit) {
     val ctx = LocalContext.current
     val c = Desk.colors
+    val bmp by produceState(Thumbnails.cached(e.ref.key + "@320"), e.ref.key) { if (value == null) value = Thumbnails.load(ctx, e.ref, 320) }
+    Box(
+        Modifier.aspectRatio(1f).clip(RoundedCornerShape(corner)).background(c.controlFill)
+            .desktopGestures(key = e.ref.key, onTap = onOpen, onSecondary = onSecondary)
+            .testTag("photo-${e.name}"),
+    ) {
+        bmp?.let { Image(it, e.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+        if (saved) {
+            Box(
+                Modifier.align(Alignment.BottomStart).padding(6.dp).size(22.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.40f)),
+                contentAlignment = Alignment.Center,
+            ) { GlyphIcon(Glyph.StarFill, Color.White, 12.dp) }
+        }
+    }
+}
+
+@Composable
+private fun PhotoViewer(e: FsEntry, zoomStep: Int, onZoom: (Int) -> Unit, onSwipe: (Int) -> Unit) {
+    val ctx = LocalContext.current
     val img by produceState<ImageBitmap?>(null, e.ref.key) { value = Thumbnails.load(ctx, e.ref, 2048) }
     var scale by remember(e.ref.key) { mutableFloatStateOf(1f) }
     var pan by remember(e.ref.key) { mutableStateOf(Offset.Zero) }
     LaunchedEffect(zoomStep) { scale = listOf(1f, 1f, 2f, 3f, 5f)[zoomStep]; if (zoomStep == 1) pan = Offset.Zero }
-    Box(Modifier.fillMaxSize().background(if (c.dark) Color.Black else Color(0xFFF2F2F7)).testTag("photo-viewer")
+    Box(Modifier.fillMaxSize().background(Color(0xFF0D0D0F)).testTag("photo-viewer")
         .pointerInput(e.ref.key) {
             detectTransformGestures { _, p, z, _ ->
                 scale = (scale * z).coerceIn(1f, 6f)
@@ -261,12 +348,24 @@ private fun PhotoViewer(e: FsEntry, zoomStep: Int, onZoom: (Int) -> Unit, onSwip
     ) {
         AnimatedContent(img, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "photo") { bmp ->
             if (bmp != null) Image(bmp, e.name, Modifier.fillMaxSize().padding(8.dp).graphicsLayer { scaleX = scale; scaleY = scale; translationX = pan.x; translationY = pan.y }, contentScale = ContentScale.Fit)
-            else DeskText("Loading…", Desk.type.body, color = c.secondaryText)
+            else DeskText("Loading…", Desk.type.body, color = Color.White.copy(alpha = 0.7f))
         }
-        Box(Modifier.align(Alignment.CenterStart).padding(8.dp)) { ToolbarButton(Glyph.ChevronLeft, { onSwipe(-1) }, description = "Previous") }
-        Box(Modifier.align(Alignment.CenterEnd).padding(8.dp)) { ToolbarButton(Glyph.ChevronRight, { onSwipe(1) }, description = "Next") }
-        Column(Modifier.align(Alignment.BottomCenter).padding(10.dp).clip(RoundedCornerShape(8.dp)).background(Color.Black.copy(alpha = 0.45f)).padding(horizontal = 10.dp, vertical = 4.dp)) {
-            DeskText("${img?.width ?: 0} × ${img?.height ?: 0} · ${(scale * 100).toInt()}%", Desk.type.small, color = Color.White)
+        Box(Modifier.align(Alignment.CenterStart).padding(8.dp)) {
+            Box(Modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.35f))) { ToolbarButton(Glyph.ChevronLeft, { onSwipe(-1) }, description = "Previous") }
+        }
+        Box(Modifier.align(Alignment.CenterEnd).padding(8.dp)) {
+            Box(Modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.35f))) { ToolbarButton(Glyph.ChevronRight, { onSwipe(1) }, description = "Next") }
+        }
+        Column(
+            Modifier.align(Alignment.BottomCenter).padding(12.dp).clip(RoundedCornerShape(10.dp))
+                .background(Color.Black.copy(alpha = 0.50f)).padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            DeskText(e.name, Desk.type.caption.copy(fontWeight = FontWeight.Medium), color = Color.White, maxLines = 1)
+            DeskText(
+                "${img?.width ?: 0} × ${img?.height ?: 0} · ${(scale * 100).toInt()}%",
+                Desk.type.small, color = Color.White.copy(alpha = 0.75f),
+            )
         }
     }
 }

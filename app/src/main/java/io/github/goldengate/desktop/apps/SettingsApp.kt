@@ -1,6 +1,7 @@
 package io.github.goldengate.desktop.apps
 
 import android.os.Build
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -32,12 +33,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.goldengate.desktop.BuildConfig
 import io.github.goldengate.desktop.core.AppIds
 import io.github.goldengate.desktop.core.AppRegistry
@@ -46,6 +53,7 @@ import io.github.goldengate.desktop.core.DeskWindow
 import io.github.goldengate.desktop.core.DesktopController
 import io.github.goldengate.desktop.core.DialogSpec
 import io.github.goldengate.desktop.core.DockPosition
+import io.github.goldengate.desktop.core.LocalAccount
 import io.github.goldengate.desktop.core.MinimizeEffect
 import io.github.goldengate.desktop.core.Overlay
 import io.github.goldengate.desktop.core.SystemPanel
@@ -136,6 +144,11 @@ fun SettingsApp(win: DeskWindow) {
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp).testTag("settings-content-$pane"),
         ) {
             Column(Modifier.widthIn(max = 640.dp)) {
+                DeskText(
+                    current.title,
+                    Desk.type.largeTitle.copy(fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp),
+                    modifier = Modifier.padding(start = 2.dp, bottom = 12.dp),
+                )
                 when (pane) {
                     "general" -> GeneralPane(desk)
                     "appearance" -> AppearancePane(desk)
@@ -162,12 +175,24 @@ fun SettingsApp(win: DeskWindow) {
 
 @Composable
 private fun UserCard(desk: DesktopController) {
+    val s = desk.settings
+    val c = Desk.colors
+    val grad = LocalAccount.gradient(s.accountAvatar)
+    val name = s.userName.trim()
+    val initials = if (name.isNotEmpty()) LocalAccount.initials(name, s.accountEmail) else ""
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(34.dp).clip(CircleShape).background(Color(0xFF8E8E93)), contentAlignment = Alignment.Center) { GlyphIcon(Glyph.Person, Color.White, 20.dp) }
-        Spacer(Modifier.width(8.dp))
-        Column {
-            DeskText(desk.settings.userName, Desk.type.bodyStrong, maxLines = 1)
-            DeskText("Local Account", Desk.type.small, color = Desk.colors.secondaryText)
+        Box(
+            Modifier.size(38.dp).clip(CircleShape)
+                .background(Brush.linearGradient(listOf(Color(grad.first), Color(grad.second)))),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (initials.isNotEmpty() && initials != "?") DeskText(initials, Desk.type.body.copy(fontWeight = FontWeight.SemiBold), color = Color.White, maxLines = 1)
+            else GlyphIcon(Glyph.Person, Color.White, 21.dp)
+        }
+        Spacer(Modifier.width(9.dp))
+        Column(Modifier.weight(1f)) {
+            DeskText(if (name.isNotEmpty()) name else "Guest User", Desk.type.bodyStrong, maxLines = 1)
+            DeskText(if (s.accountCreated) "Local Account" else "Apple Account", Desk.type.small, color = c.secondaryText, maxLines = 1)
         }
     }
 }
@@ -276,26 +301,72 @@ private fun GeneralPane(desk: DesktopController) {
     }
 }
 
+/** Miniature desktop preview used by the Light / Dark / Auto cards in Appearance. */
+@Composable
+private fun AppearancePreview(appearance: Appearance, selected: Boolean) {
+    val c = Desk.colors
+    val shape = RoundedCornerShape(9.dp)
+    Box(
+        Modifier.size(width = 108.dp, height = 68.dp).clip(shape)
+            .border(if (selected) 2.5.dp else 0.75.dp, if (selected) c.accent else c.separator, shape),
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            val lightStops = listOf(Color(0xFFFFC27A), Color(0xFFF08AA8), Color(0xFFB48CE6), Color(0xFF8AA8F2))
+            val darkStops = listOf(Color(0xFF2A2350), Color(0xFF4B2F7A), Color(0xFF2A2C63), Color(0xFF12142A))
+            fun wallpaper(stops: List<Color>, x: Float, width: Float) {
+                drawRect(Brush.linearGradient(stops, start = Offset(x, 0f), end = Offset(x + width * 0.35f, h)), topLeft = Offset(x, 0f), size = Size(width, h))
+            }
+            when (appearance) {
+                Appearance.Light -> wallpaper(lightStops, 0f, w)
+                Appearance.Dark -> wallpaper(darkStops, 0f, w)
+                Appearance.Auto -> { wallpaper(lightStops, 0f, w / 2f); wallpaper(darkStops, w / 2f, w / 2f) }
+            }
+            val windowBg = if (appearance == Appearance.Light) Color(0xFFFFFFFF) else Color(0xFF2C2C2F)
+            val barCol = if (appearance == Appearance.Light) Color(0xFFD7D9E2) else Color(0xFF4C4C52)
+            val sideCol = if (appearance == Appearance.Light) Color(0xFFEDEEF5) else Color(0xFF262629)
+            val chromeTop = if (appearance == Appearance.Light) Color.White.copy(alpha = 0.30f) else Color.Black.copy(alpha = 0.22f)
+            // Menu bar.
+            drawRect(chromeTop, Offset.Zero, Size(w, h * 0.115f))
+            drawCircle(Color.White.copy(alpha = 0.85f), w * 0.014f, Offset(w * 0.05f, h * 0.057f))
+            drawRoundRect(Color.White.copy(alpha = 0.85f), Offset(w * 0.085f, h * 0.042f), Size(w * 0.07f, h * 0.032f), CornerRadius(w * 0.015f, w * 0.015f))
+            for (i in 0 until 3) drawRoundRect(Color.White.copy(alpha = 0.72f), Offset(w - (0.13f - i * 0.035f) * w, h * 0.045f), Size(w * 0.022f, h * 0.026f), CornerRadius(w * 0.012f, w * 0.012f))
+            // Floating window.
+            val wx = w * 0.22f; val wy = h * 0.24f; val ww = w * 0.56f; val wh = h * 0.48f
+            drawRoundRect(Color.Black.copy(alpha = 0.18f), Offset(wx + w * 0.012f, wy + h * 0.03f), Size(ww, wh), CornerRadius(w * 0.045f, w * 0.045f))
+            drawRoundRect(windowBg, Offset(wx, wy), Size(ww, wh), CornerRadius(w * 0.045f, w * 0.045f))
+            val dots = listOf(Color(0xFFFF5F57), Color(0xFFFEBC2E), Color(0xFF28C840))
+            dots.forEachIndexed { i, col -> drawCircle(col, w * 0.016f, Offset(wx + ww * (0.11f + i * 0.09f), wy + wh * 0.15f)) }
+            drawRect(barCol.copy(alpha = 0.55f), Offset(wx, wy + wh * 0.28f), Size(ww, h * 0.008f))
+            drawRect(sideCol, Offset(wx, wy + wh * 0.29f), Size(ww * 0.30f, wh * 0.71f))
+            for (i in 0 until 3) drawRoundRect(barCol, Offset(wx + ww * 0.06f, wy + wh * (0.42f + i * 0.15f)), Size(ww * 0.18f, h * 0.026f), CornerRadius(w * 0.013f, w * 0.013f))
+            for (i in 0 until 3) drawRoundRect(barCol.copy(alpha = 0.85f), Offset(wx + ww * 0.38f, wy + wh * (0.42f + i * 0.15f)), Size(ww * (0.5f - i * 0.08f), h * 0.03f), CornerRadius(w * 0.015f, w * 0.015f))
+            // Dock.
+            val dw = w * 0.36f; val dh = h * 0.105f
+            val dx = (w - dw) / 2f; val dy = h - dh - h * 0.05f
+            drawRoundRect(if (appearance == Appearance.Light) Color.White.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.20f), Offset(dx, dy), Size(dw, dh), CornerRadius(dh / 2, dh / 2))
+            val appCols = listOf(Color(0xFF3AA0FF), Color(0xFF34C759), Color(0xFFFF9F0A), Color(0xFFFF5F8F))
+            appCols.forEachIndexed { i, col ->
+                drawRoundRect(col, Offset(dx + dh * (0.3f + i * 0.95f), dy + dh * 0.16f), Size(dh * 0.68f, dh * 0.68f), CornerRadius(dh * 0.18f, dh * 0.18f))
+            }
+        }
+    }
+}
+
 @Composable
 private fun AppearancePane(desk: DesktopController) {
     val s = desk.settings
     val c = Desk.colors
-    FormSection("Appearance") {
-        Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+    FormSection(null) {
+        Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             listOf(Appearance.Light to "Light", Appearance.Dark to "Dark", Appearance.Auto to "Auto").forEach { (a, label) ->
                 Column(
                     Modifier.desktopGestures(key = "ap-$a", onTap = { desk.set { it.copy(appearance = a) } }).testTag("appearance-$label"),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Box(
-                        Modifier.size(width = 86.dp, height = 56.dp).clip(RoundedCornerShape(8.dp))
-                            .background(when (a) { Appearance.Light -> Color(0xFFE9E9EE); Appearance.Dark -> Color(0xFF2C2C2E); Appearance.Auto -> Color(0xFF8E8E93) })
-                            .border(if (s.appearance == a) 2.5.dp else 0.5.dp, if (s.appearance == a) c.accent else c.separator, RoundedCornerShape(8.dp)),
-                    ) {
-                        Box(Modifier.padding(10.dp).size(width = 46.dp, height = 30.dp).clip(RoundedCornerShape(5.dp))
-                            .background(if (a == Appearance.Dark) Color(0xFF1C1C1E) else Color.White))
-                    }
-                    DeskText(label, Desk.type.caption, modifier = Modifier.padding(top = 4.dp))
+                    AppearancePreview(a, selected = s.appearance == a)
+                    DeskText(label, Desk.type.caption, color = if (s.appearance == a) c.text else c.secondaryText, modifier = Modifier.padding(top = 6.dp))
                 }
             }
         }
@@ -356,11 +427,11 @@ private fun WallpaperPane(desk: DesktopController) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.desktopGestures(key = "wp-${w.name}", onTap = {
                     desk.set { it.copy(wallpaper = w.name, customWallpaper = null) }
                 }).testTag("wallpaper-${w.name}")) {
-                    Box(Modifier.size(width = 120.dp, height = 76.dp).clip(RoundedCornerShape(8.dp)).background(c.controlFill)
-                        .border(if (selected) 3.dp else 0.5.dp, if (selected) c.accent else c.separator, RoundedCornerShape(8.dp))) {
+                    Box(Modifier.size(width = 132.dp, height = 84.dp).clip(RoundedCornerShape(9.dp)).background(c.controlFill)
+                        .border(if (selected) 3.dp else 0.75.dp, if (selected) c.accent else c.separator, RoundedCornerShape(9.dp))) {
                         thumbCache[key]?.let { Image(it, w.label, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
                     }
-                    DeskText(w.label, Desk.type.caption, modifier = Modifier.padding(top = 4.dp))
+                    DeskText(w.label, Desk.type.caption.copy(fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal), modifier = Modifier.padding(top = 4.dp))
                 }
             }
         }
@@ -621,8 +692,8 @@ private fun PerformancePane(desk: DesktopController) {
 private fun AboutPane(desk: DesktopController) {
     val c = Desk.colors
     Column(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(84.dp).clip(RoundedCornerShape(20.dp)).background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFFF2A65A), Color(0xFFD9567A), Color(0xFF3A2C7A)))), contentAlignment = Alignment.Center) {
-            GlyphIcon(Glyph.Emblem, Color.White, 50.dp)
+        Box(Modifier.size(84.dp).clip(RoundedCornerShape(20.dp)).background(Brush.linearGradient(listOf(Color(0xFFF2A65A), Color(0xFFD9567A), Color(0xFF3A2C7A)))), contentAlignment = Alignment.Center) {
+            GlyphIcon(Glyph.Apple, Color.White, 46.dp)
         }
         DeskText("Golden Gate Desktop", Desk.type.headline, modifier = Modifier.padding(top = 10.dp))
         DeskText("Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", Desk.type.caption, color = c.secondaryText)

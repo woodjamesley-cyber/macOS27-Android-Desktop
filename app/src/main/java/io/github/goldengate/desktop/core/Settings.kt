@@ -48,7 +48,7 @@ data class SystemSettings(
     val reduceTransparency: Boolean = false,
     val increaseContrast: Boolean = false,
     val reduceMotion: Boolean = false,
-    val wallpaper: String = "GoldenHour",
+    val wallpaper: String = "GoldenGate",
     val customWallpaper: String? = null,
     val dockIconSize: Float = 50f,
     val dockMagnification: Boolean = true,

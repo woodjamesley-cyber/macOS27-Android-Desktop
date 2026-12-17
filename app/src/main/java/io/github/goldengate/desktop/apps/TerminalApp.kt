@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -34,6 +33,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
@@ -50,17 +50,30 @@ import io.github.goldengate.desktop.glass.Desk
 import io.github.goldengate.desktop.shell.WindowScaffold
 import io.github.goldengate.desktop.ui.DeskText
 import io.github.goldengate.desktop.ui.LocalDesktop
-import io.github.goldengate.desktop.ui.PushButton
 import io.github.goldengate.desktop.ui.desktopGestures
 import kotlinx.coroutines.launch
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
-private data class TermLine(val text: String, val kind: Int) // 0 output, 1 prompt+command, 2 error
+/** One line in the scrollback. kind: 0 output, 1 prompt + command, 2 error, 3 muted system line. */
+private data class TermLine(val text: String, val kind: Int, val prompt: String = "")
 
 @Composable
 fun TerminalApp(win: DeskWindow) {
     val desk = LocalDesktop.current
+    val c = Desk.colors
     val scope = rememberCoroutineScope()
+    val dark = c.dark
+    val paper = if (dark) Color(0xFF1C1C1E) else Color(0xFFFBFBFB)
+    val commandInk = if (dark) Color(0xFFF2F2F7) else Color(0xFF1C1C1E)
+    val outputInk = if (dark) Color(0xFFE5E5EA) else Color(0xFF2C2C2E)
+    val mutedInk = if (dark) Color(0xFF8E8E93) else Color(0xFF6E6E73)
+    val errorInk = if (dark) Color(0xFFFF6961) else Color(0xFFD93025)
+    val userInk = if (dark) Color(0xFF32D74B) else Color(0xFF1E8E3E)
+    val pathInk = if (dark) Color(0xFF5AC8FA) else Color(0xFF1A73E8)
+    val pctInk = commandInk
     val shell = remember {
         AndroidShell(desk.fs.home, object : ShellHost {
             override val userName get() = desk.settings.userName
@@ -77,8 +90,7 @@ fun TerminalApp(win: DeskWindow) {
     }
     val lines = remember {
         mutableStateListOf(
-            TermLine("Golden Gate Terminal — Android /system/bin/sh", 0),
-            TermLine("Type 'help' for commands, or try: ls · getprop ro.product.model · df -h · uname -a", 0),
+            TermLine("Last login: " + SimpleDateFormat("EEE MMM d HH:mm:ss", Locale.US).format(Date()) + " on ttys000", 3),
         )
     }
     var field by remember { mutableStateOf(TextFieldValue("")) }
@@ -88,17 +100,16 @@ fun TerminalApp(win: DeskWindow) {
     var tick by remember { mutableIntStateOf(0) }
     val list = rememberLazyListState()
     val focus = remember { FocusRequester() }
-    val green = Color(0xFF32D74B)
     val prompt = remember(tick) { shell.prompt() }
 
-    LaunchedEffect(Unit) { win.title = "${desk.settings.userName.lowercase()} — sh" }
+    LaunchedEffect(Unit) { win.title = "${desk.settings.userName.lowercase()} — -sh — 80×24" }
     LaunchedEffect(lines.size, running) { if (lines.isNotEmpty()) list.scrollToItem(lines.size) }
 
     fun submit() {
         if (running) return
         val cmd = field.text
         if (cmd.isBlank()) { field = TextFieldValue(""); return }
-        lines += TermLine(prompt + cmd, 1)
+        lines += TermLine(cmd, 1, prompt)
         field = TextFieldValue("")
         histIdx = -1
         running = true
@@ -107,7 +118,7 @@ fun TerminalApp(win: DeskWindow) {
             when {
                 r.clear -> lines.clear()
                 r.output.isNotEmpty() -> r.output.split('\n').forEach { line ->
-                    lines += TermLine(line, if (line.contains("not found") || line.contains("No such") || line.contains("denied")) 2 else 0)
+                    lines += TermLine(line, if (line.contains("not found") || line.contains("No such") || line.contains("denied") || line.contains("Permission denied")) 2 else 0)
                 }
             }
             running = false
@@ -131,25 +142,33 @@ fun TerminalApp(win: DeskWindow) {
     ))
 
     val mono = Desk.type.mono.copy(fontSize = fontSize.sp, lineHeight = (fontSize * 1.35f).sp)
-    WindowScaffold(win.title, contentBackground = Color(0xF21C1C1E), darkToolbar = true) {
+    WindowScaffold(win.title, contentBackground = paper, darkToolbar = dark) {
         Box(
-            Modifier.fillMaxSize().background(Color(0xF21C1C1E))
+            Modifier.fillMaxSize().background(paper)
                 .desktopGestures(key = "term", onTap = { runCatching { focus.requestFocus() } }).testTag("terminal"),
         ) {
-            LazyColumn(Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 6.dp), state = list) {
+            LazyColumn(Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 8.dp), state = list) {
                 itemsIndexed(lines) { _, l ->
-                    DeskText(l.text, mono, color = when (l.kind) { 1 -> Color.White; 2 -> Color(0xFFFF6961); else -> Color(0xFFE5E5EA) })
+                    when (l.kind) {
+                        1 -> Row(Modifier.fillMaxWidth()) {
+                            PromptLabel(l.prompt, mono, userInk, pathInk, pctInk)
+                            DeskText(l.text, mono, color = commandInk)
+                        }
+                        3 -> DeskText(l.text, mono, color = mutedInk)
+                        2 -> DeskText(l.text, mono, color = errorInk)
+                        else -> DeskText(l.text, mono, color = outputInk)
+                    }
                 }
                 if (running) {
                     item {
                         Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
-                            DeskText("running…", mono, color = Color(0xFF8E8E93))
+                            DeskText("running…", mono, color = mutedInk)
                         }
                     }
                 }
                 item {
                     Row(Modifier.fillMaxWidth()) {
-                        DeskText(prompt, mono, color = green)
+                        PromptLabel(prompt, mono, userInk, pathInk, pctInk)
                         BasicTextField(
                             field, { field = it },
                             Modifier.fillMaxWidth().focusRequester(focus).testTag("terminal-input").onPreviewKeyEvent { e ->
@@ -173,8 +192,8 @@ fun TerminalApp(win: DeskWindow) {
                                     else -> false
                                 }
                             },
-                            textStyle = mono.copy(color = Color.White),
-                            cursorBrush = SolidColor(Color(0xFFBFBFBF)),
+                            textStyle = mono.copy(color = commandInk),
+                            cursorBrush = SolidColor(pathInk),
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send, keyboardType = KeyboardType.Ascii, autoCorrectEnabled = false),
                             keyboardActions = KeyboardActions(onSend = { submit() }),
@@ -185,4 +204,16 @@ fun TerminalApp(win: DeskWindow) {
         }
     }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+}
+
+/** macOS-style shell prompt: user@host in green, the working folder in blue, the % sign in the ink color. */
+@Composable
+private fun PromptLabel(prompt: String, style: TextStyle, userInk: Color, pathInk: Color, pctInk: Color) {
+    val tokens = remember(prompt) { prompt.trimEnd().split(' ').filter { it.isNotEmpty() } }
+    Row {
+        DeskText((tokens.getOrNull(0) ?: "") + " ", style, color = userInk)
+        DeskText((tokens.getOrNull(1) ?: "") + " ", style, color = pathInk)
+        val tail = tokens.drop(2).joinToString(" ").ifEmpty { "%" }
+        DeskText("$tail ", style, color = pctInk)
+    }
 }

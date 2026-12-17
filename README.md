@@ -48,7 +48,9 @@ highlights, darker rims and soft shadows. A **clear ↔ tinted** slider, accent 
 Light/Dark/Auto appearance, Reduce Transparency, Increase Contrast, and three quality levels
 (Full / Balanced / Efficient) with automatic fallback on older devices.
 
-**Desktop** — six original procedural wallpapers or your own photo; desktop files and folders
+**Desktop** — ten original procedural wallpapers — Golden Gate (a bay sunset with a bridge
+silhouette), Tahoe glass ribbons, Sonoma hills, Sequoia ridges, Bay Fog, Aurora, Midnight Bloom,
+Citrus, Graphite and Golden Hour — or your own photo; desktop files and folders
 with selection, double-click to open, rename, drag to move, right-click/long-press context menus;
 multiple Spaces (desktops).
 
@@ -59,8 +61,8 @@ positions, auto-hide, adjustable size. Drag the Dock's inner edge to resize it i
 
 **Setup Assistant & lock screen** — a Liquid Glass first-run assistant chooses appearance, accent,
 Dock position, account name, passcode and Home app. The lock screen blurs the desktop behind
-full-screen glass, shows the clock and account, and accepts an optional 4–8 digit passcode
-(on-screen keypad or hardware keyboard).
+full-screen glass, shows the date, a large clock and the account with a password field, and
+accepts an optional 4–8 digit passcode (on-screen keypad or hardware keyboard).
 
 **Menu bar** — system menu (About, Settings, Recent Items, Force Quit, Sleep, Lock, Restart, Shut
 Down) and per-app File / Edit / View / Window / Help menus that execute real actions with

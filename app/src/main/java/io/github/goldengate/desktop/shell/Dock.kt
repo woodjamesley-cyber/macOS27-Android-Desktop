@@ -5,6 +5,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.hoverable
@@ -37,8 +38,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -260,6 +265,10 @@ fun Dock(modifier: Modifier = Modifier) {
                 Modifier.matchParentSize().matchParentSizeAligned(vertical, base + pad * 2, s.dockPosition),
                 cornerRadius = Tokens.dockRadius, material = GlassMaterial.Clear, elevation = 14.dp,
             )
+            DockPlatterRim(
+                Modifier.matchParentSize().matchParentSizeAligned(vertical, base + pad * 2, s.dockPosition),
+                Tokens.dockRadius,
+            )
             if (vertical) Column(
                 Modifier.fillMaxHeight().then(if (scrollable) Modifier.verticalScroll(dockScroll) else Modifier)
                     .padding(vertical = pad).padding(horizontal = pad),
@@ -313,6 +322,52 @@ private fun BoxScope.DockResizeGrip(desk: DesktopController, vertical: Boolean, 
             Modifier.clip(RoundedCornerShape(3.dp))
                 .background(Color.White.copy(alpha = if (hovered) 0.65f else 0.16f))
                 .then(if (vertical) Modifier.width(2.5.dp).height(38.dp) else Modifier.height(2.5.dp).width(38.dp)),
+        )
+    }
+}
+
+/**
+ * Hairline definition and Liquid Glass rim drawn over the Dock platter: a dark outer edge so the
+ * Dock reads against bright wallpapers, a bright top highlight that fades down the sides, and a
+ * faint top sheen over the frosted glass.
+ */
+@Composable
+private fun DockPlatterRim(modifier: Modifier, radius: Dp) {
+    val dark = Desk.colors.dark
+    Canvas(modifier) {
+        val hair = 1.dp.toPx()
+        val r = CornerRadius(radius.toPx())
+        val w = size.width
+        val h = size.height
+        if (w <= 0f || h <= 0f) return@Canvas
+        // Outer hairline.
+        drawRoundRect(
+            color = if (dark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.10f),
+            topLeft = Offset.Zero, size = Size(w, h), cornerRadius = r, style = Stroke(hair),
+        )
+        // Inner specular rim: bright at the top, faint at the sides, slight bounce at the bottom.
+        val inset = hair * 1.25f
+        val innerRadius = CornerRadius((radius - 1.25.dp).coerceAtLeast(0.dp).toPx())
+        drawRoundRect(
+            brush = Brush.verticalGradient(
+                0f to Color.White.copy(alpha = if (dark) 0.42f else 0.88f),
+                0.45f to Color.White.copy(alpha = 0.05f),
+                1f to Color.White.copy(alpha = 0.20f),
+            ),
+            topLeft = Offset(inset, inset),
+            size = Size(w - inset * 2, h - inset * 2),
+            cornerRadius = innerRadius,
+            style = Stroke(hair),
+        )
+        // Soft sheen resting on the upper part of the platter.
+        drawRoundRect(
+            brush = Brush.verticalGradient(
+                listOf(Color.White.copy(alpha = if (dark) 0.07f else 0.20f), Color.Transparent),
+                startY = inset, endY = (h * 0.55f).coerceAtLeast(inset),
+            ),
+            topLeft = Offset(inset, inset),
+            size = Size(w - inset * 2, (h * 0.55f - inset).coerceAtLeast(0f)),
+            cornerRadius = innerRadius,
         )
     }
 }
@@ -396,7 +451,10 @@ private fun DockSlot(
                 DockPosition.Left -> IntOffset(off, 0)
                 DockPosition.Right -> IntOffset(-off, 0)
             } }, contentAlignment = Alignment.Center) {
-                GlassSurface(Modifier.requiredSize(width = (name.length * 7 + 26).dp, height = 24.dp), cornerRadius = 8.dp, material = GlassMaterial.Menu) {
+                GlassSurface(
+                    Modifier.requiredSize(width = (name.length * 7 + 28).dp, height = 25.dp),
+                    cornerRadius = 7.dp, material = GlassMaterial.Menu, elevation = 8.dp,
+                ) {
                     DeskText(name, Desk.type.caption, color = Desk.colors.text, maxLines = 1, modifier = Modifier.align(Alignment.Center))
                 }
             }
@@ -466,11 +524,12 @@ private fun DockSlot(
             }
         }
         if (running) {
-            val dot: Modifier = Modifier.size(4.dp).clip(CircleShape).background(if (Desk.colors.dark) Color.White.copy(alpha = 0.85f) else Color.Black.copy(alpha = 0.7f))
+            // Running-app indicator: a tiny dot tucked just under the tile (beside it on side Docks).
+            val dot: Modifier = Modifier.size(3.5.dp).clip(CircleShape).background(if (Desk.colors.dark) Color.White.copy(alpha = 0.9f) else Color.Black.copy(alpha = 0.78f))
             when (pos) {
-                DockPosition.Bottom -> Box(Modifier.align(Alignment.BottomCenter).offset(y = 6.dp).then(dot))
-                DockPosition.Left -> Box(Modifier.align(Alignment.CenterStart).offset(x = (-6).dp).then(dot))
-                DockPosition.Right -> Box(Modifier.align(Alignment.CenterEnd).offset(x = 6.dp).then(dot))
+                DockPosition.Bottom -> Box(Modifier.align(Alignment.BottomCenter).offset(y = 5.dp).then(dot))
+                DockPosition.Left -> Box(Modifier.align(Alignment.CenterStart).offset(x = (-5.5).dp).then(dot))
+                DockPosition.Right -> Box(Modifier.align(Alignment.CenterEnd).offset(x = 5.5.dp).then(dot))
             }
         }
     }

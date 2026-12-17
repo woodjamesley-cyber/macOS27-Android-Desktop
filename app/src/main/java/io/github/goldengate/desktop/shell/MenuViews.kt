@@ -1,5 +1,6 @@
 package io.github.goldengate.desktop.shell
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -18,7 +19,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -46,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.goldengate.desktop.audio.UiSound
 import io.github.goldengate.desktop.core.MenuEntry
 import io.github.goldengate.desktop.glass.Desk
@@ -60,7 +61,8 @@ import kotlin.math.roundToInt
 
 /**
  * A dropdown/context menu panel positioned in root pixels. It flips/clamps to stay on screen,
- * opens with a short scale+fade from its anchor, and supports nested submenus.
+ * opens with a short scale+fade from its anchor, and supports nested submenus. Styled after
+ * macOS menus: translucent Liquid Glass, tight rows, accent highlight and right-aligned shortcuts.
  */
 @Composable
 fun MenuPanel(
@@ -94,22 +96,42 @@ fun MenuPanel(
             .onSizeChanged { size = it }
             .graphicsLayer {
                 alpha = appear.value
-                val s = 0.96f + 0.04f * appear.value
+                val s = 0.97f + 0.03f * appear.value
                 scaleX = s; scaleY = s
                 transformOrigin = TransformOrigin(0f, 0f)
             }
             .testTag("menu-panel-$level"),
     ) {
         GlassSurface(
-            Modifier.widthIn(min = 230.dp, max = 340.dp).width(IntrinsicSize.Max),
-            cornerRadius = Tokens.menuRadius, material = GlassMaterial.Menu, elevation = 18.dp,
+            Modifier.widthIn(min = 236.dp, max = 360.dp).width(IntrinsicSize.Max),
+            cornerRadius = Tokens.menuRadius, material = GlassMaterial.Menu, elevation = 20.dp,
         ) {
-            Column(Modifier.heightIn(max = with(density) { (rootSize.height * 0.85f).toDp() }).verticalScroll(rememberScrollState()).padding(5.dp)) {
+            Column(
+                Modifier
+                    .heightIn(max = with(density) { (rootSize.height * 0.85f).toDp() })
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 5.dp, vertical = 5.dp),
+            ) {
                 entries.forEachIndexed { i, e ->
                     when (e) {
-                        is MenuEntry.Separator -> Box(Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 4.dp).height(0.5.dp).background(Desk.colors.separator))
-                        is MenuEntry.Header -> DeskText(e.text, Desk.type.caption.copy(fontWeight = FontWeight.SemiBold), color = Desk.colors.secondaryText, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
-                        is MenuEntry.Item -> MenuRow(e, highlightedSub = openSub?.first == i, onHoverSub = { pos -> openSub = if (e.submenu != null) i to pos else null }) {
+                        is MenuEntry.Separator -> Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                .height(0.5.dp)
+                                .background(Desk.colors.separator),
+                        )
+                        is MenuEntry.Header -> DeskText(
+                            e.text,
+                            Desk.type.caption.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.2.sp),
+                            color = Desk.colors.secondaryText,
+                            modifier = Modifier.padding(start = 9.dp, end = 10.dp, top = 5.dp, bottom = 2.dp),
+                        )
+                        is MenuEntry.Item -> MenuRow(
+                            item = e,
+                            highlightedSub = openSub?.first == i,
+                            onHoverSub = { pos -> openSub = if (e.submenu != null) i to pos else null },
+                        ) {
                             if (e.submenu != null) return@MenuRow
                             desk.play(UiSound.Click)
                             onDismiss()
@@ -133,40 +155,61 @@ private fun MenuRow(item: MenuEntry.Item, highlightedSub: Boolean, onHoverSub: (
     val hovered by src.collectIsHoveredAsState()
     var rowPos by remember { mutableStateOf(Offset.Zero) }
     var rowW by remember { mutableStateOf(0) }
-    val hl = (hovered || highlightedSub) && item.enabled
+    val active = (hovered || highlightedSub) && item.enabled
+    val bg by animateColorAsState(if (active) c.accent else Color.Transparent, tween(70), label = "menuRowBg")
+    val fg by animateColorAsState(
+        when {
+            !item.enabled -> c.tertiaryText
+            active -> Color.White
+            item.destructive -> Color(0xFFFF453A)
+            else -> c.text
+        },
+        tween(70),
+        label = "menuRowFg",
+    )
     LaunchedEffect(hovered) { if (hovered) onHoverSub(Offset(rowPos.x + rowW, rowPos.y)) }
-    val fg = when {
-        !item.enabled -> c.tertiaryText
-        hl -> Color.White
-        item.destructive -> Color(0xFFFF453A)
-        else -> c.text
-    }
     Row(
         Modifier
             .fillMaxWidth()
             .onGloballyPositioned { rowPos = it.positionInRoot(); rowW = it.size.width }
             .clip(RoundedCornerShape(Tokens.menuItemRadius))
-            .background(if (hl) c.accent else Color.Transparent)
+            .background(bg)
             .hoverable(src)
             .clickable(enabled = item.enabled, interactionSource = src, indication = null) {
                 if (item.submenu != null) onHoverSub(Offset(rowPos.x + rowW, rowPos.y)) else onClick()
             }
             .heightIn(min = 24.dp)
-            .padding(start = 6.dp, end = 10.dp, top = 3.dp, bottom = 3.dp)
+            .padding(start = 4.dp, end = 9.dp, top = 2.dp, bottom = 2.dp)
             .testTag("menu-item-${item.label}"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.width(16.dp), contentAlignment = Alignment.Center) {
+        // Fixed checkmark gutter so every label lines up, like a native menu.
+        Box(Modifier.width(18.dp), contentAlignment = Alignment.Center) {
             if (item.checked) GlyphIcon(Glyph.Check, fg, 11.dp, weight = 2.4f)
         }
-        Spacer(Modifier.width(4.dp))
-        if (item.glyph != null) { GlyphIcon(item.glyph, fg, 14.dp); Spacer(Modifier.width(7.dp)) }
-        DeskText(item.label, Desk.type.menu.copy(fontWeight = FontWeight.Normal), color = fg, maxLines = 1, modifier = Modifier.weight(1f))
-        Spacer(Modifier.width(18.dp))
-        if (item.shortcut != null) DeskText(item.shortcut.label, Desk.type.menu.copy(fontWeight = FontWeight.Normal), color = if (hl) Color.White.copy(alpha = 0.85f) else c.tertiaryText, maxLines = 1)
-        if (item.submenu != null) GlyphIcon(Glyph.ChevronRight, fg, 10.dp, weight = 2.2f)
+        if (item.glyph != null) {
+            GlyphIcon(item.glyph, fg, 14.dp)
+            Spacer(Modifier.width(6.dp))
+        }
+        DeskText(
+            item.label,
+            Desk.type.menu.copy(fontWeight = FontWeight.Normal),
+            color = fg,
+            maxLines = 1,
+            modifier = Modifier.weight(1f),
+        )
+        if (item.shortcut != null) {
+            Spacer(Modifier.width(22.dp))
+            DeskText(
+                item.shortcut.label,
+                Desk.type.menu.copy(fontWeight = FontWeight.Normal),
+                color = if (active) Color.White.copy(alpha = 0.9f) else c.secondaryText,
+                maxLines = 1,
+            )
+        }
+        if (item.submenu != null) {
+            Spacer(Modifier.width(14.dp))
+            GlyphIcon(Glyph.ChevronRight, fg, 10.dp, weight = 2.2f)
+        }
     }
 }
-
-@Suppress("unused")
-private val keep = Modifier.size(0.dp)

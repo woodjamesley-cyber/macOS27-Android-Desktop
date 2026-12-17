@@ -46,10 +46,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
@@ -103,9 +107,12 @@ fun WindowScaffold(
 ) {
     val win = LocalWindow.current
     val c = Desk.colors
+    val active = LocalWindowActive.current
     var sidebarOpen by remember { mutableStateOf(true) }
     val narrow = (win?.w ?: 900f) < 520f
     val showSidebar = sidebar != null && sidebarOpen && !narrow
+    // Inactive windows dim their title bar controls, like macOS.
+    val chromeAlpha = if (active) 1f else 0.5f
 
     Row(modifier.fillMaxSize()) {
         AnimatedVisibility(showSidebar, enter = expandHorizontally(), exit = shrinkHorizontally()) {
@@ -136,18 +143,26 @@ fun WindowScaffold(
                     TrafficLights(Modifier.padding(start = 6.dp, end = 10.dp))
                 }
                 if (sidebar != null) {
-                    ToolbarButton(Glyph.Sidebar, { sidebarOpen = !sidebarOpen }, description = "Toggle Sidebar", enabled = !narrow)
+                    ToolbarButton(
+                        Glyph.Sidebar, { sidebarOpen = !sidebarOpen },
+                        modifier = Modifier.graphicsLayer { alpha = chromeAlpha },
+                        description = "Toggle Sidebar", enabled = !narrow,
+                    )
                     Spacer(Modifier.width(4.dp))
                 }
                 toolbarLeading()
                 if (showTitle) {
                     Column(Modifier.padding(horizontal = 6.dp)) {
-                        DeskText(title, Desk.type.title.copy(fontSize = Desk.type.title.fontSize), color = if (LocalWindowActive.current) (if (darkToolbar) Color.White else c.text) else c.tertiaryText, maxLines = 1)
+                        DeskText(title, Desk.type.title.copy(fontSize = Desk.type.title.fontSize), color = if (active) (if (darkToolbar) Color.White else c.text) else c.tertiaryText, maxLines = 1)
                         if (subtitle != null) DeskText(subtitle, Desk.type.caption, color = c.secondaryText, maxLines = 1)
                     }
                 }
                 Spacer(Modifier.weight(1f))
-                toolbar()
+                Row(
+                    Modifier.graphicsLayer { alpha = chromeAlpha },
+                    verticalAlignment = Alignment.CenterVertically,
+                    content = toolbar,
+                )
             }
             Box(Modifier.fillMaxSize()) { content() }
         }
@@ -248,11 +263,11 @@ fun TrafficLightButtons(
     val hovered by src.collectIsHoveredAsState()
     val showGlyphs = hovered || !desk.input.lastPointerWasMouse && active
     Row(modifier.hoverable(src), verticalAlignment = Alignment.CenterVertically) {
-        Light(Color(0xFFFF5F57), Color(0xFFE0443E), active || hovered, if (showGlyphs) Glyph.Close else null, closeTag) { onClose() }
+        Light(Color(0xFFFF5F57), Color(0xFFC9362F), active || hovered, if (showGlyphs) Glyph.Close else null, closeTag) { onClose() }
         Spacer(Modifier.width(Tokens.trafficLightGap))
-        Light(Color(0xFFFEBC2E), Color(0xFFDEA123), active || hovered, if (showGlyphs) Glyph.Minus else null, minimizeTag) { onMinimize() }
+        Light(Color(0xFFFEBC2E), Color(0xFFC98A17), active || hovered, if (showGlyphs) Glyph.Minus else null, minimizeTag) { onMinimize() }
         Spacer(Modifier.width(Tokens.trafficLightGap))
-        Light(Color(0xFF28C840), Color(0xFF1AAB29), active || hovered, if (showGlyphs) (if (zoomed) Glyph.Contract else Glyph.Expand) else null, zoomTag,
+        Light(Color(0xFF28C840), Color(0xFF17A02B), active || hovered, if (showGlyphs) (if (zoomed) Glyph.Contract else Glyph.Expand) else null, zoomTag,
             onSecondary = onZoomSecondary) { onZoom() }
     }
 }
@@ -262,19 +277,22 @@ private fun Light(color: Color, rim: Color, colored: Boolean, glyph: Glyph?, tag
     val c = Desk.colors
     val scale = remember { Animatable(1f) }
     val scope = rememberCoroutineScope()
-    val base = if (colored) color else if (c.dark) Color(0xFF4A4A4E) else Color(0xFFD5D5D8)
+    val base = if (colored) color else if (c.dark) Color(0xFF4A4A4E) else Color(0xFFD8D8DC)
+    val rimColor = if (colored) rim else if (c.dark) Color(0x66000000) else Color(0x33000000)
     Box(
         Modifier
             .size(Tokens.trafficLight + 8.dp)
             .testTag(tag)
             .desktopGestures(
                 key = tag,
-                onPress = { scope.launch { scale.animateTo(0.82f, tween(70)) } },
+                onPress = { scope.launch { scale.animateTo(0.84f, tween(70)) } },
                 onTap = {
-                    scope.launch { scale.animateTo(1f, spring(0.35f, Spring.StiffnessMedium)) }
+                    scope.launch { scale.animateTo(1f, spring(0.4f, Spring.StiffnessMedium)) }
                     onClick()
                 },
-                onSecondary = onSecondary,
+                onSecondary = onSecondary?.let { open ->
+                    { p -> scope.launch { scale.animateTo(1f, tween(90)) }; open(p) }
+                },
             ),
         contentAlignment = Alignment.Center,
     ) {
@@ -282,16 +300,37 @@ private fun Light(color: Color, rim: Color, colored: Boolean, glyph: Glyph?, tag
             Modifier
                 .size(Tokens.trafficLight)
                 .graphicsLayer { scaleX = scale.value; scaleY = scale.value }
+                .then(
+                    if (colored) Modifier.shadow(
+                        1.5.dp, CircleShape, clip = false,
+                        ambientColor = Color.Black.copy(alpha = 0.38f), spotColor = Color.Black.copy(alpha = 0.30f),
+                    ) else Modifier,
+                )
                 .clip(CircleShape)
-                .background(Brush.radialGradient(listOf(base.copy(alpha = 1f), base), center = Offset.Unspecified))
+                .background(
+                    if (colored) Brush.verticalGradient(
+                        listOf(lerp(base, Color.White, 0.24f), base, lerp(base, Color.Black, 0.10f)),
+                    ) else Brush.verticalGradient(
+                        listOf(lerp(base, Color.White, 0.12f), base),
+                    ),
+                )
                 .drawBehind {
-                    // glass bead: top highlight + darker rim
-                    drawCircle(Brush.verticalGradient(listOf(Color.White.copy(alpha = if (colored) 0.55f else 0.35f), Color.Transparent), endY = size.height * 0.6f), radius = size.minDimension * 0.42f, center = Offset(size.width / 2, size.height * 0.42f))
-                    drawCircle(if (colored) rim else Color(0x33000000), style = androidx.compose.ui.graphics.drawscope.Stroke(0.6.dp.toPx()))
+                    val r = size.minDimension / 2f
+                    // Dark rim that gives the bead its glassy edge.
+                    drawCircle(rimColor.copy(alpha = if (colored) 0.95f else 0.6f), radius = r - 0.35.dp.toPx(), style = Stroke(0.7.dp.toPx()))
+                    // Soft top gloss.
+                    drawOval(
+                        Brush.verticalGradient(
+                            listOf(Color.White.copy(alpha = if (colored) 0.46f else 0.26f), Color.Transparent),
+                            endY = r * 0.95f,
+                        ),
+                        topLeft = Offset(size.width * 0.17f, size.height * 0.08f),
+                        size = Size(size.width * 0.66f, size.height * 0.40f),
+                    )
                 },
             contentAlignment = Alignment.Center,
         ) {
-            if (glyph != null && colored) GlyphIcon(glyph, Color(0x99000000), 8.dp, weight = 3f)
+            if (glyph != null && colored) GlyphIcon(glyph, Color(0xCC141414), 8.dp, weight = 3.4f)
         }
     }
 }
@@ -342,4 +381,3 @@ fun Modifier.focusOnPress(onPress: () -> Unit): Modifier = this.pointerInput(Uni
 fun WindowTitleText(text: String) {
     DeskText(text, Desk.type.bodyStrong.copy(fontWeight = FontWeight.SemiBold), maxLines = 1)
 }
-

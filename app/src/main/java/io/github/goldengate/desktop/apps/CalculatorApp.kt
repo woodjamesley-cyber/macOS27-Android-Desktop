@@ -3,6 +3,7 @@ package io.github.goldengate.desktop.apps
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -13,10 +14,10 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -32,7 +33,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.foundation.focusable
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -105,6 +106,14 @@ class CalculatorState {
 
 private data class Key2(val label: String, val input: String = label, val kind: Int = 0, val wide: Boolean = false) // 0 digit, 1 fn, 2 op
 
+// macOS Calculator palette (it stays dark in both appearance modes, as the real app does).
+private val CalcWindowTop = Color(0xFF2B2B2E)
+private val CalcWindowBottom = Color(0xFF1E1E20)
+private val CalcKeyFn = Color(0xFF6E6E73)
+private val CalcKeyDigit = Color(0xFF48484C)
+private val CalcKeyOp = Color(0xFFFF9F0A)
+private val CalcTextDim = Color(0xFFA0A0A6)
+
 @Composable
 fun CalculatorApp(win: DeskWindow) {
     val desk = LocalDesktop.current
@@ -147,38 +156,57 @@ fun CalculatorApp(win: DeskWindow) {
         listOf(Key2("π", "π"), Key2("e", "e"), Key2("eˣ", "e^"), Key2(if (state.degrees) "Deg" else "Rad", "DEG")),
         listOf(Key2("AC"), Key2("EE", "×10^"), Key2("|x|", "abs("), Key2("Rand", "RAND")),
     )
+    // Which operator key should show the "armed" (white) state, like the real Calculator.
+    val armedOp: String? = if (!state.justEvaluated) state.expr.lastOrNull()?.toString()?.takeIf { it in setOf("÷", "×", "−", "+") } else null
 
-    WindowScaffold("Calculator", showTitle = false, contentBackground = Color(0xF0202022), darkToolbar = true) {
+    WindowScaffold("Calculator", showTitle = false, contentBackground = CalcWindowTop, darkToolbar = true) {
         Row(
-            Modifier.fillMaxSize().background(Color(0xF0202022)).focusRequester(focus).focusable().onKeyEvent { e ->
-                if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
-                val ch = e.utf16CodePoint.toChar()
-                when {
-                    e.key == Key.Enter || e.key == Key.NumPadEnter || ch == '=' -> { state.input("="); true }
-                    e.key == Key.Backspace -> { state.input("⌫"); true }
-                    e.key == Key.Escape -> { state.input("AC"); true }
-                    ch.isDigit() || ch == '.' || ch == '(' || ch == ')' -> { state.input(ch.toString()); true }
-                    ch == '+' -> { state.input("+"); true }
-                    ch == '-' -> { state.input("−"); true }
-                    ch == '*' || ch == 'x' -> { state.input("×"); true }
-                    ch == '/' -> { state.input("÷"); true }
-                    ch == '^' -> { state.input("^"); true }
-                    ch == '%' -> { state.input("%"); true }
-                    else -> false
-                }
-            }.testTag("calculator"),
+            Modifier.fillMaxSize()
+                .background(Brush.verticalGradient(listOf(CalcWindowTop, CalcWindowBottom)))
+                .focusRequester(focus).focusable().onKeyEvent { e ->
+                    if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
+                    val ch = e.utf16CodePoint.toChar()
+                    when {
+                        e.key == Key.Enter || e.key == Key.NumPadEnter || ch == '=' -> { state.input("="); true }
+                        e.key == Key.Backspace -> { state.input("⌫"); true }
+                        e.key == Key.Escape -> { state.input("AC"); true }
+                        ch.isDigit() || ch == '.' || ch == '(' || ch == ')' -> { state.input(ch.toString()); true }
+                        ch == '+' -> { state.input("+"); true }
+                        ch == '-' -> { state.input("−"); true }
+                        ch == '*' || ch == 'x' -> { state.input("×"); true }
+                        ch == '/' -> { state.input("÷"); true }
+                        ch == '^' -> { state.input("^"); true }
+                        ch == '%' -> { state.input("%"); true }
+                        else -> false
+                    }
+                }.testTag("calculator"),
         ) {
-            Column(Modifier.weight(1f).fillMaxHeight().padding(10.dp)) {
-                // Display
-                Column(Modifier.fillMaxWidth().weight(0.34f), verticalArrangement = Arrangement.Bottom, horizontalAlignment = Alignment.End) {
-                    DeskText(state.expr.ifEmpty { " " }, Desk.type.body.copy(fontSize = 15.sp, textAlign = TextAlign.End), color = Color(0xFF9A9AA0), maxLines = 2)
+            Column(Modifier.weight(1f).fillMaxHeight().padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 12.dp)) {
+                // Display: small expression on top, large thin result right-aligned underneath.
+                Column(
+                    Modifier.fillMaxWidth().weight(0.32f).padding(horizontal = 4.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.Bottom, horizontalAlignment = Alignment.End,
+                ) {
+                    DeskText(
+                        state.expr.ifEmpty { " " },
+                        Desk.type.body.copy(fontSize = 15.sp, textAlign = TextAlign.End, fontWeight = FontWeight.Normal),
+                        color = CalcTextDim, maxLines = 2,
+                    )
                     val shown = if (state.justEvaluated || state.expr.isEmpty()) state.result else state.preview() ?: state.result
-                    val size = when { shown.length > 14 -> 26.sp; shown.length > 9 -> 34.sp; else -> 46.sp }
-                    DeskText(shown, Desk.type.largeTitle.copy(fontSize = size, fontWeight = FontWeight.Light, textAlign = TextAlign.End), color = if (state.justEvaluated || state.expr.isEmpty()) Color.White else Color(0xFFCFCFD4), maxLines = 1, modifier = Modifier.testTag("calc-display"))
+                    val size = when { shown.length > 14 -> 26.sp; shown.length > 9 -> 34.sp; shown.length > 6 -> 46.sp; else -> 60.sp }
+                    DeskText(
+                        shown,
+                        Desk.type.largeTitle.copy(fontSize = size, fontWeight = FontWeight.Light, textAlign = TextAlign.End, letterSpacing = (-1).sp),
+                        color = if (state.justEvaluated || state.expr.isEmpty()) Color.White else Color(0xFFE6E6EA),
+                        maxLines = 1, modifier = Modifier.testTag("calc-display"),
+                    )
                 }
-                Row(Modifier.fillMaxWidth().weight(0.66f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().weight(0.68f),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     if (scientific) {
-                        KeyGrid(sci, Modifier.weight(1f)) { k ->
+                        KeyGrid(sci, Modifier.weight(1f), functionStyle = true, armedOp = null) { k ->
                             when (k) {
                                 "DEG" -> state.degrees = !state.degrees
                                 "RAND" -> state.input(CalcEngine.format(Math.random(), 8))
@@ -186,13 +214,20 @@ fun CalculatorApp(win: DeskWindow) {
                             }
                         }
                     }
-                    KeyGrid(basic, Modifier.weight(1f)) { state.input(it) }
+                    KeyGrid(basic, Modifier.weight(1f), armedOp = armedOp) { state.input(it) }
                 }
             }
             if (showTape) {
-                Column(Modifier.width(180.dp).fillMaxHeight().background(Color(0x22FFFFFF)).padding(8.dp).verticalScroll(rememberScrollState())) {
+                Column(
+                    Modifier.width(180.dp).fillMaxHeight().background(Color(0xFF151517))
+                        .padding(10.dp).verticalScroll(rememberScrollState()),
+                ) {
                     DeskText("Paper Tape", Desk.type.bodyStrong, color = Color.White)
-                    state.tape.forEach { DeskText(it, Desk.type.mono, color = Color(0xFFDDDDDD), modifier = Modifier.padding(top = 4.dp)) }
+                    Box(Modifier.padding(vertical = 6.dp).fillMaxWidth().height(0.5.dp).background(Color(0x33FFFFFF)))
+                    if (state.tape.isEmpty()) DeskText("No calculations yet.", Desk.type.caption, color = CalcTextDim)
+                    state.tape.forEach {
+                        DeskText(it, Desk.type.mono.copy(fontSize = 12.sp), color = Color(0xFFDDDDE2), modifier = Modifier.padding(top = 5.dp))
+                    }
                 }
             }
         }
@@ -200,28 +235,84 @@ fun CalculatorApp(win: DeskWindow) {
 }
 
 @Composable
-private fun KeyGrid(rows: List<List<Key2>>, modifier: Modifier, onKey: (String) -> Unit) {
+private fun KeyGrid(
+    rows: List<List<Key2>>,
+    modifier: Modifier,
+    functionStyle: Boolean = false,
+    armedOp: String? = null,
+    onKey: (String) -> Unit,
+) {
     Column(modifier.fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         rows.forEach { row ->
             Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                row.forEach { k -> CalcKey(k, onKey) }
+                row.forEach { k ->
+                    CalcKey(
+                        k = k,
+                        armed = k.kind == 2 && armedOp != null && k.label == armedOp,
+                        functionStyle = functionStyle,
+                        onKey = onKey,
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun RowScope.CalcKey(k: Key2, onKey: (String) -> Unit) {
+private fun RowScope.CalcKey(k: Key2, armed: Boolean, functionStyle: Boolean, onKey: (String) -> Unit) {
     val src = remember { MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.92f else 1f, label = "key")
-    val bg = when (k.kind) { 2 -> Color(0xFFFF9F0A); 1 -> Color(0xFF5C5C60); else -> Color(0xFF3A3A3D) }
+    val scale by animateFloatAsState(if (pressed) 0.95f else 1f, label = "key")
+    val isFn = k.kind == 1 || (functionStyle && k.kind != 2)
+    val bg = when {
+        armed -> Color.White
+        k.kind == 2 -> CalcKeyOp
+        isFn -> CalcKeyFn
+        else -> CalcKeyDigit
+    }
+    val fg = when {
+        armed -> CalcKeyOp
+        else -> Color.White
+    }
+    val shape = RoundedCornerShape(if (k.wide) 16.dp else 13.dp)
+    val fontSize = when {
+        k.label.length > 2 -> 14.sp
+        isFn && k.kind == 1 -> 19.sp
+        k.kind == 2 -> 26.sp
+        else -> 23.sp
+    }
     Box(
-        Modifier.weight(if (k.wide) 2.08f else 1f).fillMaxHeight().scale(scale).clip(if (k.wide) RoundedCornerShape(50) else CircleShape)
-            .background(if (pressed) bg.copy(alpha = 0.7f) else bg)
+        Modifier.weight(if (k.wide) 2.07f else 1f).fillMaxHeight().scale(scale).clip(shape)
+            .background(
+                if (armed) Brush.verticalGradient(listOf(Color.White, Color(0xFFF0F0F2)))
+                else Brush.verticalGradient(
+                    listOf(
+                        if (pressed) Color.White.copy(alpha = 0.30f).compositeOver(bg) else Color.White.copy(alpha = 0.07f).compositeOver(bg),
+                        bg,
+                    ),
+                ),
+            )
             .clickable(src, null) { onKey(k.input) }.testTag("calc-key-${k.label}"),
         contentAlignment = if (k.wide) Alignment.CenterStart else Alignment.Center,
     ) {
-        DeskText(k.label, Desk.type.title.copy(fontSize = if (k.label.length > 2) 14.sp else 22.sp), color = Color.White, modifier = if (k.wide) Modifier.padding(start = 22.dp) else Modifier)
+        DeskText(
+            k.label,
+            Desk.type.title.copy(fontSize = fontSize, fontWeight = if (isFn || k.kind == 2) FontWeight.Medium else FontWeight.Normal),
+            color = fg,
+            maxLines = 1,
+            modifier = if (k.wide) Modifier.padding(start = 22.dp) else Modifier,
+        )
     }
+}
+
+/** Simple alpha-composite helper so key gradients blend over the current key colour. */
+private fun Color.compositeOver(background: Color): Color {
+    val a = alpha + background.alpha * (1f - alpha)
+    if (a == 0f) return Color.Transparent
+    return Color(
+        red = (red * alpha + background.red * background.alpha * (1f - alpha)) / a,
+        green = (green * alpha + background.green * background.alpha * (1f - alpha)) / a,
+        blue = (blue * alpha + background.blue * background.alpha * (1f - alpha)) / a,
+        alpha = a,
+    )
 }

@@ -12,6 +12,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -54,6 +55,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
@@ -65,6 +68,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -130,6 +134,11 @@ fun DeskText(
     BasicText(text, modifier, style = if (color != Color.Unspecified) style.copy(color = color) else style, maxLines = maxLines, overflow = overflow)
 }
 
+/**
+ * macOS push button: a rounded 7dp capsule with a soft vertical gradient, hairline border and a
+ * subtle shadow. The accent (default) variant is filled with the system accent color; the
+ * standard variant is white/light gray in light mode and translucent gray in dark mode.
+ */
 @Composable
 fun PushButton(
     text: String, onClick: () -> Unit, modifier: Modifier = Modifier, primary: Boolean = false,
@@ -138,28 +147,49 @@ fun PushButton(
     val c = Desk.colors
     val src = remember { MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.96f else 1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessHigh), label = "btn")
+    val hovered by src.collectIsHoveredAsState()
+    val scale by animateFloatAsState(if (pressed) 0.97f else 1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessHigh), label = "btn")
+    val shape = RoundedCornerShape(7.dp)
+    val accent = if (destructive) Color(0xFFE5484D) else c.accent
     val bg = when {
-        destructive && primary -> Color(0xFFFF3B30)
-        primary -> c.accent
-        else -> if (c.dark) Color(0x33FFFFFF) else Color(0xFFFFFFFF)
+        primary -> accent
+        c.dark -> when { pressed -> Color(0x45FFFFFF); hovered -> Color(0x38FFFFFF); else -> Color(0x26FFFFFF) }
+        else -> when { pressed -> Color(0xFFE4E4E9); hovered -> Color(0xFFFFFFFF); else -> Color(0xFFFBFBFD) }
     }
     val fg = if (primary) Color.White else c.text
+    val borderColor = when {
+        primary -> Color.White.copy(alpha = 0.24f)
+        c.dark -> Color.White.copy(alpha = if (hovered) 0.28f else 0.16f)
+        else -> Color.Black.copy(alpha = if (pressed) 0.22f else 0.14f)
+    }
+    val alpha = if (enabled) 1f else 0.45f
     Row(
         modifier
+            .graphicsLayer { this.alpha = alpha }
             .scale(scale)
-            .shadow(if (primary || c.dark) 0.dp else 1.dp, RoundedCornerShape(7.dp))
-            .clip(RoundedCornerShape(7.dp))
-            .background(if (primary) Brush.verticalGradient(listOf(bg.copy(alpha = 0.92f), bg)) else SolidColor(bg))
-            .then(if (!primary) Modifier.border(0.5.dp, c.separator, RoundedCornerShape(7.dp)) else Modifier)
+            .then(
+                if (primary) Modifier.shadow(
+                    3.dp, shape, clip = false,
+                    ambientColor = accent.copy(alpha = 0.50f), spotColor = accent.copy(alpha = 0.32f),
+                ) else Modifier.shadow(
+                    if (c.dark) 0.dp else 1.5.dp, shape, clip = false,
+                    ambientColor = Color.Black.copy(alpha = 0.24f), spotColor = Color.Black.copy(alpha = 0.14f),
+                ),
+            )
+            .clip(shape)
+            .background(
+                if (primary) Brush.verticalGradient(listOf(lerp(accent, Color.White, 0.16f), accent))
+                else Brush.verticalGradient(listOf(bg, if (pressed) lerp(bg, Color.Black, 0.04f) else bg)),
+            )
+            .border(0.75.dp, borderColor, shape)
             .clickable(src, null, enabled = enabled, onClick = onClick)
-            .heightIn(min = 26.dp)
-            .padding(horizontal = 12.dp, vertical = 4.dp),
+            .heightIn(min = 28.dp)
+            .padding(horizontal = 13.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
-        if (glyph != null) { GlyphIcon(glyph, fg, 13.dp); Spacer(Modifier.width(5.dp)) }
-        DeskText(text, Desk.type.body.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium), color = if (enabled) fg else fg.copy(alpha = 0.4f), maxLines = 1)
+        if (glyph != null) { GlyphIcon(glyph, if (enabled) fg else fg.copy(alpha = 0.4f), 13.dp); Spacer(Modifier.width(5.dp)) }
+        DeskText(text, Desk.type.body.copy(fontWeight = FontWeight.Medium), color = if (enabled) fg else fg.copy(alpha = 0.4f), maxLines = 1)
     }
 }
 
@@ -170,7 +200,7 @@ fun ToolbarGroup(modifier: Modifier = Modifier, content: @Composable RowScope.()
     Row(
         modifier
             .height(32.dp)
-            .shadow(if (c.dark) 0.dp else 1.5.dp, RoundedCornerShape(16.dp), ambientColor = Color(0x22000000), spotColor = Color(0x22000000))
+            .shadow(if (c.dark) 0.dp else 1.5.dp, RoundedCornerShape(16.dp), clip = false, ambientColor = Color(0x22000000), spotColor = Color(0x1A000000))
             .clip(RoundedCornerShape(16.dp))
             .background(if (c.dark) Color(0x2EFFFFFF) else Color(0xE6FFFFFF))
             .border(0.5.dp, if (c.dark) Color(0x33FFFFFF) else Color(0x14000000), RoundedCornerShape(16.dp))
@@ -187,19 +217,27 @@ fun ToolbarButton(glyph: Glyph, onClick: () -> Unit, modifier: Modifier = Modifi
     val hovered by src.collectIsHoveredAsState()
     val pressed by src.collectIsPressedAsState()
     val bg by animateColorAsState(
-        when { active -> c.accent.copy(alpha = 0.18f); pressed -> c.controlFillPressed; hovered -> c.controlFill; else -> Color.Transparent }, label = "tb",
+        when {
+            active -> c.accent.copy(alpha = 0.18f)
+            pressed -> c.text.copy(alpha = if (c.dark) 0.22f else 0.15f)
+            hovered -> c.text.copy(alpha = if (c.dark) 0.12f else 0.08f)
+            else -> Color.Transparent
+        },
+        label = "tb",
     )
+    val scale by animateFloatAsState(if (pressed) 0.94f else 1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessHigh), label = "tbScale")
     Box(
         modifier
-            .size(width = 34.dp, height = 28.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .size(width = 32.dp, height = 28.dp)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .clip(RoundedCornerShape(7.dp))
             .background(bg)
             .hoverable(src)
             .clickable(src, null, enabled = enabled, onClick = onClick)
             .semanticsLabel(description ?: glyph.name),
         contentAlignment = Alignment.Center,
     ) {
-        GlyphIcon(glyph, if (!enabled) c.tertiaryText else if (active) c.accent else c.text.copy(alpha = 0.85f), 16.dp)
+        GlyphIcon(glyph, if (!enabled) c.tertiaryText else if (active) c.accent else c.text.copy(alpha = 0.82f), 16.dp)
     }
 }
 
@@ -208,11 +246,14 @@ fun Modifier.semanticsLabel(label: String): Modifier = this.semantics { contentD
 @Composable
 fun SegmentedControl(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
     val c = Desk.colors
+    val outer = RoundedCornerShape(8.dp)
+    val inner = RoundedCornerShape(6.dp)
     Row(
         modifier
             .height(26.dp)
-            .clip(RoundedCornerShape(8.dp))
+            .clip(outer)
             .background(c.controlFill)
+            .border(0.5.dp, c.separator, outer)
             .padding(2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -221,13 +262,26 @@ fun SegmentedControl(options: List<String>, selected: Int, onSelect: (Int) -> Un
             Box(
                 Modifier
                     .fillMaxHeight()
-                    .then(if (sel) Modifier.shadow(1.dp, RoundedCornerShape(6.dp)) else Modifier)
-                    .clip(RoundedCornerShape(6.dp))
+                    .then(
+                        if (sel) Modifier.shadow(
+                            1.5.dp, inner, clip = false,
+                            ambientColor = Color.Black.copy(alpha = 0.20f), spotColor = Color.Black.copy(alpha = 0.14f),
+                        ) else Modifier,
+                    )
+                    .clip(inner)
                     .background(if (sel) (if (c.dark) Color(0xFF636366) else Color.White) else Color.Transparent)
+                    .then(if (sel) Modifier.border(0.5.dp, if (c.dark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f), inner) else Modifier)
                     .clickable { onSelect(i) }
                     .padding(horizontal = 12.dp),
                 contentAlignment = Alignment.Center,
-            ) { DeskText(o, Desk.type.caption.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium), maxLines = 1) }
+            ) {
+                DeskText(
+                    o,
+                    Desk.type.caption.copy(fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Medium),
+                    color = if (sel) c.text else c.secondaryText,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }
@@ -237,11 +291,21 @@ fun DeskSwitch(checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier
     val c = Desk.colors
     val t by animateFloatAsState(if (checked) 1f else 0f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium), label = "sw")
     val track by animateColorAsState(if (checked) c.accent else c.controlFillPressed, label = "swc")
+    val trackShape = CircleShape
     Box(
         modifier
             .size(width = 38.dp, height = 22.dp)
-            .clip(CircleShape)
-            .background(track.copy(alpha = if (enabled) 1f else 0.4f))
+            .graphicsLayer { alpha = if (enabled) 1f else 0.45f }
+            .clip(trackShape)
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        if (checked) lerp(track, Color.Black, 0.06f) else track,
+                        if (checked) track else lerp(track, Color.White, 0.10f),
+                    )
+                )
+            )
+            .border(0.5.dp, if (checked) Color.Black.copy(alpha = 0.10f) else c.separator, trackShape)
             .clickable(enabled = enabled) { onChange(!checked) }
             .padding(2.dp),
     ) {
@@ -249,14 +313,22 @@ fun DeskSwitch(checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier
             Modifier
                 .offset { IntOffset((t * 16.dp.toPx()).roundToInt(), 0) }
                 .size(18.dp)
-                .shadow(2.dp, CircleShape)
+                .shadow(2.dp, CircleShape, clip = false, ambientColor = Color.Black.copy(alpha = 0.34f), spotColor = Color.Black.copy(alpha = 0.28f))
                 .clip(CircleShape)
-                .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFF2F2F5)))),
+                .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFF3F3F6))))
+                .border(0.5.dp, Color.Black.copy(alpha = 0.08f), CircleShape),
         )
     }
 }
 
-/** Glass-style slider with an optional leading glyph rendered inside the track (Control Center style). */
+/**
+ * macOS slider.
+ *  - With a [glyph] it renders the Control Center style capsule: a wide rounded track that fills
+ *    with white and keeps the glyph at the left (brightness, volume).
+ *  - With a small [height] (under 12dp) it renders a slim fill bar (seek bar / mini volume).
+ *  - Otherwise it renders the classic macOS slider: a thin rounded track with accent fill and a
+ *    white circular thumb with a soft shadow.
+ */
 @Composable
 fun DeskSlider(
     value: Float, onChange: (Float) -> Unit, modifier: Modifier = Modifier, glyph: Glyph? = null,
@@ -268,32 +340,74 @@ fun DeskSlider(
     fun quantize(v: Float) = if (steps > 0) (Math.round(v * steps) / steps.toFloat()) else v
     val onChangeState = androidx.compose.runtime.rememberUpdatedState(onChange)
     val onFinishedState = androidx.compose.runtime.rememberUpdatedState(onChangeFinished)
-    Box(
-        modifier
-            .height(height)
-            .clip(RoundedCornerShape(height / 2))
-            .background(c.controlFillPressed)
-            .onGloballyPositioned { widthPx = it.size.width.toFloat().coerceAtLeast(1f) }
-            .pointerInput(Unit) {
-                detectTapGestures { onChangeState.value(quantize((it.x / widthPx).coerceIn(0f, 1f))); onFinishedState.value?.invoke() }
+    val v = value.coerceIn(0f, 1f)
+    fun Modifier.sliderGestures(): Modifier = this
+        .onGloballyPositioned { widthPx = it.size.width.toFloat().coerceAtLeast(1f) }
+        .pointerInput(Unit) {
+            detectTapGestures { onChangeState.value(quantize((it.x / widthPx).coerceIn(0f, 1f))); onFinishedState.value?.invoke() }
+        }
+        .pointerInput(Unit) {
+            detectDragGestures(onDragEnd = { onFinishedState.value?.invoke() }) { change, _ ->
+                change.consume()
+                onChangeState.value(quantize((change.position.x / widthPx).coerceIn(0f, 1f)))
             }
-            .pointerInput(Unit) {
-                detectDragGestures(onDragEnd = { onFinishedState.value?.invoke() }) { change, _ ->
-                    change.consume()
-                    onChangeState.value(quantize((change.position.x / widthPx).coerceIn(0f, 1f)))
-                }
-            },
-    ) {
-        val v = value.coerceIn(0f, 1f)
+        }
+
+    if (glyph != null) {
+        // Control Center capsule with the glyph inside the fill.
+        val shape = RoundedCornerShape(height / 2)
         Box(
-            Modifier
-                .fillMaxHeight()
-                .width(with(density) { (widthPx * v).toDp() }.coerceAtLeast(height))
-                .clip(RoundedCornerShape(height / 2))
-                .background(fill ?: if (glyph != null) Color.White.copy(alpha = if (c.dark) 0.92f else 1f) else c.accent),
-        )
-        if (glyph != null) {
-            GlyphIcon(glyph, if (v > 0.12f || !c.dark) Color(0xFF6E6E73) else Color.White, (height.value * 0.62f).dp, Modifier.align(Alignment.CenterStart).padding(start = (height.value * 0.22f).dp))
+            modifier.height(height).clip(shape).background(c.controlFillPressed)
+                .border(0.5.dp, c.separator, shape)
+                .sliderGestures(),
+        ) {
+            Box(
+                Modifier.fillMaxHeight().width(with(density) { (widthPx * v).toDp() }.coerceAtLeast(height))
+                    .clip(shape)
+                    .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFEFEFF3)))),
+            )
+            GlyphIcon(glyph, Color(0xFF6E6E73), (height.value * 0.62f).dp, Modifier.align(Alignment.CenterStart).padding(start = (height.value * 0.22f).dp))
+        }
+    } else if (height < 12.dp) {
+        // Slim bar (seek / mini volume): a thin pill that fills with the value.
+        val shape = RoundedCornerShape(height / 2)
+        Box(
+            modifier.height(height).clip(shape).background(c.controlFillPressed).sliderGestures(),
+        ) {
+            Box(
+                Modifier.fillMaxHeight().width(with(density) { (widthPx * v).toDp() })
+                    .clip(shape)
+                    .background(fill ?: c.accent),
+            )
+        }
+    } else {
+        // Classic macOS slider: thin track, accent fill and a white thumb.
+        val h = if (height < 18.dp) 18.dp else height
+        val trackH = 4.dp
+        val knob = 16.dp
+        val trackColor = if (c.dark) Color(0x38FFFFFF) else Color(0x26000000)
+        val trackShape = RoundedCornerShape(trackH / 2)
+        Box(modifier.height(h).sliderGestures()) {
+            Box(
+                Modifier.fillMaxWidth().height(trackH).align(Alignment.CenterStart)
+                    .clip(trackShape).background(trackColor),
+            ) {
+                Box(
+                    Modifier.fillMaxHeight().fillMaxWidth(v).background(fill ?: c.accent),
+                )
+            }
+            Box(
+                Modifier.align(Alignment.CenterStart)
+                    .offset {
+                        val travel = (widthPx - with(density) { knob.toPx() }).coerceAtLeast(0f)
+                        IntOffset((travel * v).roundToInt(), 0)
+                    }
+                    .size(knob)
+                    .shadow(1.5.dp, CircleShape, clip = false, ambientColor = Color.Black.copy(alpha = 0.32f), spotColor = Color.Black.copy(alpha = 0.26f))
+                    .clip(CircleShape)
+                    .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFF2F2F5))))
+                    .border(0.5.dp, Color.Black.copy(alpha = 0.12f), CircleShape),
+            )
         }
     }
 }
@@ -305,8 +419,12 @@ fun DeskTextField(
     rounded: Dp = 7.dp, password: Boolean = false,
 ) {
     val c = Desk.colors
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val shape = RoundedCornerShape(rounded)
     BasicTextField(
         value = value, onValueChange = onChange, singleLine = singleLine,
+        interactionSource = interaction,
         textStyle = style.copy(color = c.text),
         cursorBrush = SolidColor(c.accent),
         visualTransformation = if (password) androidx.compose.ui.text.input.PasswordVisualTransformation()
@@ -321,9 +439,9 @@ fun DeskTextField(
         decorationBox = { inner ->
             Row(
                 Modifier
-                    .clip(RoundedCornerShape(rounded))
-                    .background(if (c.dark) Color(0x24FFFFFF) else Color(0xFFFFFFFF))
-                    .border(0.5.dp, c.separator, RoundedCornerShape(rounded))
+                    .clip(shape)
+                    .background(if (c.dark) Color(0x1FFFFFFF) else Color.White)
+                    .border(if (focused) 1.5.dp else 0.5.dp, if (focused) c.accent.copy(alpha = 0.85f) else c.separator, shape)
                     .padding(horizontal = 8.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -339,23 +457,31 @@ fun DeskTextField(
 
 @Composable
 fun SidebarHeader(text: String) {
-    DeskText(text, Desk.type.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = Desk.colors.tertiaryText,
+    DeskText(text, Desk.type.small.copy(fontWeight = FontWeight.SemiBold), color = Desk.colors.tertiaryText,
         modifier = Modifier.padding(start = 10.dp, top = 12.dp, bottom = 4.dp))
 }
 
-/** Sidebar row. macOS 27 brought back colored sidebar icons. */
+/** Sidebar row. macOS 27 brought back colored sidebar icons and a tinted selection pill. */
 @Composable
 fun SidebarItem(
     label: String, glyph: Glyph, tint: Color, selected: Boolean, onClick: () -> Unit,
     modifier: Modifier = Modifier, badge: String? = null, onSecondary: ((Offset) -> Unit)? = null, filledIcon: Boolean = false,
 ) {
     val c = Desk.colors
+    val src = remember { MutableInteractionSource() }
+    val hovered by src.collectIsHoveredAsState()
+    val bg = when {
+        selected -> c.accent.copy(alpha = if (c.dark) 0.30f else 0.15f)
+        hovered -> c.text.copy(alpha = if (c.dark) 0.07f else 0.045f)
+        else -> Color.Transparent
+    }
     Row(
         modifier
             .fillMaxWidth()
             .padding(horizontal = 6.dp, vertical = 1.dp)
             .clip(RoundedCornerShape(7.dp))
-            .background(if (selected) c.text.copy(alpha = if (c.dark) 0.14f else 0.09f) else Color.Transparent)
+            .background(bg)
+            .hoverable(src)
             .desktopGestures(label, onTap = onClick, onSecondary = onSecondary)
             .padding(horizontal = 8.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -381,18 +507,19 @@ fun VSeparator(modifier: Modifier = Modifier) {
     Box(modifier.fillMaxHeight().width(0.5.dp).background(Desk.colors.separator))
 }
 
-/** Grouped settings-style card ("inset grouped" form). */
+/** Grouped settings-style card ("inset grouped" form), macOS 26 rounded card look. */
 @Composable
 fun FormSection(title: String? = null, modifier: Modifier = Modifier, footer: String? = null, content: @Composable () -> Unit) {
     val c = Desk.colors
+    val shape = RoundedCornerShape(12.dp)
     Column(modifier.fillMaxWidth().padding(bottom = 14.dp)) {
         if (title != null) DeskText(title, Desk.type.bodyStrong, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
         Column(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
-                .background(if (c.dark) Color(0x14FFFFFF) else Color(0xB3FFFFFF))
-                .border(0.5.dp, c.separator, RoundedCornerShape(10.dp)),
+                .clip(shape)
+                .background(Brush.verticalGradient(listOf(if (c.dark) Color(0x1AFFFFFF) else Color(0xD9FFFFFF), if (c.dark) Color(0x12FFFFFF) else Color(0xBFFFFFFF))))
+                .border(0.6.dp, if (c.dark) Color(0x24FFFFFF) else Color(0x14000000), shape),
         ) { content() }
         if (footer != null) DeskText(footer, Desk.type.caption, color = c.secondaryText, modifier = Modifier.padding(start = 4.dp, top = 5.dp, end = 4.dp))
     }
@@ -401,7 +528,7 @@ fun FormSection(title: String? = null, modifier: Modifier = Modifier, footer: St
 @Composable
 fun FormRow(label: String, modifier: Modifier = Modifier, detail: String? = null, divider: Boolean = true, trailing: @Composable RowScope.() -> Unit = {}) {
     Column(modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 38.dp).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 DeskText(label, Desk.type.body)
                 if (detail != null) DeskText(detail, Desk.type.caption, color = Desk.colors.secondaryText)

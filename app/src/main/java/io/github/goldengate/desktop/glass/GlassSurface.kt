@@ -119,16 +119,17 @@ fun GlassSurface(
     val effectiveSource = if (recordingInto == GlassSource.Desktop) GlassSource.Wallpaper else source
     val opaque = glass.reduceTransparency || backdrops == null || recordingInto == GlassSource.Wallpaper
 
-    // A slow specular sweep gives the surface the "liquid" read of macOS 27 glass. It costs one
-    // animated gradient and is disabled with Reduce Motion.
-    val sheen = if (theme.reduceMotion) 0.55f else {
+    // A slow specular sweep gives the surface the "liquid" read of macOS 27 glass. The animated
+    // state is read only inside the draw lambda, so this redraws without recomposing the surface.
+    // It is disabled with Reduce Motion.
+    val sheen = if (theme.reduceMotion) null else {
         val transition = rememberInfiniteTransition(label = "glass-sheen")
         transition.animateFloat(
             initialValue = 0f,
             targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(15000, easing = LinearEasing), RepeatMode.Restart),
+            animationSpec = infiniteRepeatable(tween(16000, easing = LinearEasing), RepeatMode.Restart),
             label = "sheen-position",
-        ).value
+        )
     }
 
     val radiusPx = with(density) { cornerRadius.toPx() }
@@ -194,18 +195,19 @@ fun GlassSurface(
                     }
                 }
         )
-        if (!opaque && !theme.reduceMotion) {
+        if (!opaque && sheen != null) {
             Box(
                 Modifier.matchParentSize().drawBehind {
-                    val band = size.width * 0.42f
-                    val x = -band + sheen * (size.width + band * 2f)
+                    val pos = sheen.value
+                    val band = size.width * 0.40f
+                    val x = -band + pos * (size.width + band * 2f)
                     drawRect(
                         Brush.linearGradient(
                             0f to Color.Transparent,
-                            0.5f to Color.White.copy(alpha = if (colors.dark) 0.075f else 0.13f),
+                            0.5f to Color.White.copy(alpha = if (colors.dark) 0.06f else 0.11f),
                             1f to Color.Transparent,
-                            start = Offset(x, 0f),
-                            end = Offset(x + band, size.height * 0.8f),
+                            start = Offset(x, size.height * 0.08f),
+                            end = Offset(x + band, size.height * 0.88f),
                         )
                     )
                 }
@@ -236,50 +238,65 @@ private fun DrawScope.drawLowRes(bmp: ImageBitmap?, root: IntSize, origin: Offse
 }
 
 /**
- * The specular rim: a bright top-left highlight, a darker lower edge (macOS 27 added "a darkened
- * edge and brighter specular highlights") and a soft inner sheen near the top.
+ * The specular rim: a bright top-left highlight, a diffuse corner glint, a soft bottom thickness
+ * shadow and a darkened outer edge (macOS 27 added "a darkened edge and brighter specular
+ * highlights"), plus a whisper of prismatic color at the rim.
  */
 fun DrawScope.drawGlassRim(radiusPx: Float, dark: Boolean, contrast: Boolean) {
     val w = size.width
     val h = size.height
+    if (w <= 0f || h <= 0f) return
     val cr = CornerRadius(radiusPx)
-    // inner sheen
+
+    // 1. Soft top sheen inside the glass.
     drawRoundRect(
         brush = Brush.verticalGradient(
-            0f to Color.White.copy(alpha = if (dark) 0.10f else 0.22f),
-            0.35f to Color.White.copy(alpha = 0.0f),
-            1f to Color.White.copy(alpha = 0.0f),
+            0f to Color.White.copy(alpha = if (dark) 0.07f else 0.15f),
+            0.32f to Color.Transparent,
+            1f to Color.Transparent,
         ),
         cornerRadius = cr,
     )
-    // soft inner shadow along the bottom edge, as if the glass has thickness
+    // 2. Diffuse glint near the top-left corner where the light hits.
     drawRoundRect(
-        brush = Brush.verticalGradient(
-            0.55f to Color.Transparent,
-            1f to Color.Black.copy(alpha = if (dark) 0.22f else 0.10f),
+        brush = Brush.radialGradient(
+            colors = listOf(Color.White.copy(alpha = if (dark) 0.10f else 0.22f), Color.Transparent),
+            center = Offset(w * 0.10f, 0f),
+            radius = maxOf(w, h) * 0.55f,
         ),
         cornerRadius = cr,
     )
-    // secondary inner highlight just below the top edge (the "lens" bevel)
-    val bevel = 1.6f * density
+    // 3. Glass thickness: a soft inner shadow rising from the lower edge.
     drawRoundRect(
         brush = Brush.verticalGradient(
-            0f to Color.White.copy(alpha = if (dark) 0.30f else 0.55f),
-            0.12f to Color.White.copy(alpha = 0.0f),
+            0.56f to Color.Transparent,
+            0.88f to Color.Black.copy(alpha = if (dark) 0.10f else 0.04f),
+            1f to Color.Black.copy(alpha = if (dark) 0.26f else 0.12f),
+        ),
+        cornerRadius = cr,
+    )
+    // 4. Inner bevel: a thin bright line tucked just inside the top edge.
+    val bevel = 1.5f * density
+    drawRoundRect(
+        brush = Brush.verticalGradient(
+            0f to Color.White.copy(alpha = if (dark) 0.28f else 0.52f),
+            0.11f to Color.White.copy(alpha = 0f),
         ),
         topLeft = Offset(bevel, bevel),
         size = Size(w - bevel * 2, h - bevel * 2),
         cornerRadius = CornerRadius((radiusPx - bevel).coerceAtLeast(0f)),
         style = Stroke(bevel),
     )
-    // specular highlight stroke (light comes from the top-left)
-    val stroke = 1.2f * density
+    // 5. Specular rim: brightest at the top-left, quiet along the sides, with a little bounce
+    //    light at the bottom edge.
+    val stroke = 1.1f * density
     drawRoundRect(
         brush = Brush.linearGradient(
-            0f to Color.White.copy(alpha = if (dark) 0.55f else 0.85f),
-            0.3f to Color.White.copy(alpha = if (dark) 0.10f else 0.25f),
-            0.7f to Color.White.copy(alpha = if (dark) 0.06f else 0.15f),
-            1f to Color.White.copy(alpha = if (dark) 0.35f else 0.55f),
+            0f to Color.White.copy(alpha = if (dark) 0.52f else 0.85f),
+            0.22f to Color.White.copy(alpha = if (dark) 0.14f else 0.30f),
+            0.55f to Color.White.copy(alpha = if (dark) 0.03f else 0.06f),
+            0.82f to Color.White.copy(alpha = if (dark) 0.10f else 0.20f),
+            1f to Color.White.copy(alpha = if (dark) 0.36f else 0.55f),
             start = Offset(0f, 0f), end = Offset(w, h),
         ),
         topLeft = Offset(stroke / 2, stroke / 2),
@@ -287,22 +304,24 @@ fun DrawScope.drawGlassRim(radiusPx: Float, dark: Boolean, contrast: Boolean) {
         cornerRadius = CornerRadius((radiusPx - stroke / 2).coerceAtLeast(0f)),
         style = Stroke(stroke),
     )
-    // prismatic edge: a whisper of cyan and pink, as if white light is splitting through the rim
+    // 6. Prismatic edge: a whisper of cyan and pink, as if white light is splitting through the rim.
     drawRoundRect(
         brush = Brush.linearGradient(
-            0f to Color(0xFF7BD5FF).copy(alpha = if (dark) 0.22f else 0.30f),
-            0.45f to Color.Transparent,
-            1f to Color(0xFFFF8AD8).copy(alpha = if (dark) 0.16f else 0.24f),
+            0f to Color(0xFF7BD5FF).copy(alpha = if (dark) 0.20f else 0.26f),
+            0.35f to Color.Transparent,
+            0.70f to Color.Transparent,
+            1f to Color(0xFFFF8AD8).copy(alpha = if (dark) 0.15f else 0.21f),
             start = Offset(0f, 0f), end = Offset(w, h),
         ),
         cornerRadius = cr,
         style = Stroke(1.1f * density),
     )
-    // darkened outer edge for separation from the content behind
+    // 7. Darkened outer edge, heavier at the bottom, for crisp separation from content behind.
     drawRoundRect(
         brush = Brush.verticalGradient(
-            0f to Color.Black.copy(alpha = if (contrast) 0.30f else 0.04f),
-            1f to Color.Black.copy(alpha = if (contrast) 0.45f else if (dark) 0.35f else 0.16f),
+            0f to Color.Black.copy(alpha = if (contrast) 0.38f else 0.05f),
+            0.5f to Color.Black.copy(alpha = if (contrast) 0.40f else if (dark) 0.18f else 0.06f),
+            1f to Color.Black.copy(alpha = if (contrast) 0.55f else if (dark) 0.42f else 0.20f),
         ),
         cornerRadius = cr,
         style = Stroke(0.8f * density),

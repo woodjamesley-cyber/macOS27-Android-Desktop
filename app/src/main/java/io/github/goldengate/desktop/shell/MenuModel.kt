@@ -17,8 +17,8 @@ import io.github.goldengate.desktop.fs.FsRef
 import io.github.goldengate.desktop.ui.Glyph
 import java.io.File
 
-/** The system (emblem) menu at the far left of the menu bar. */
-fun systemMenu(desk: DesktopController): MenuDef = MenuDef("", glyph = Glyph.Emblem, entries = entries {
+/** The system (Apple) menu at the far left of the menu bar. */
+fun systemMenu(desk: DesktopController): MenuDef = MenuDef("", glyph = Glyph.Apple, entries = entries {
     item("About This Mac") { desk.launch(AppIds.SYSINFO) }
     separator()
     item("System Settings…", Shortcut(Key.Comma, alt = true)) { desk.launch(AppIds.SETTINGS) }
@@ -167,11 +167,11 @@ fun windowMenu(desk: DesktopController): MenuDef {
             for (i in 0 until desk.wm.spaceCount) item("Desktop ${i + 1}", checked = win.space == i) { desk.wm.moveToSpace(win.id, i) }
         }
         separator()
-        item("Cycle Through Windows", Shortcut(Key.Grave, keyLabel = "`")) { desk.wm.cycle() }
         item("Bring All to Front") { desk.wm.windows.filter { it.space == desk.wm.currentSpace }.forEach { it.minimized = false } }
         separator()
+        item("Cycle Through Windows", Shortcut(Key.Grave, keyLabel = "`")) { desk.wm.cycle() }
         desk.wm.windows.filter { it.space == desk.wm.currentSpace }.forEach { w ->
-            item(w.title, checked = w.id == desk.wm.focusedId) { desk.wm.focus(w.id) }
+            item(if (w.minimized) "${w.title} (Minimized)" else w.title, checked = w.id == desk.wm.focusedId) { desk.wm.focus(w.id) }
         }
     }
 }

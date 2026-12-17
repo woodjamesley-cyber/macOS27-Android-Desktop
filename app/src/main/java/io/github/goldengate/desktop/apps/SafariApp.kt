@@ -12,6 +12,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -57,14 +58,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -87,6 +97,7 @@ import io.github.goldengate.desktop.ui.SidebarHeader
 import io.github.goldengate.desktop.ui.SidebarItem
 import io.github.goldengate.desktop.ui.ToolbarButton
 import io.github.goldengate.desktop.ui.desktopGestures
+import io.github.goldengate.desktop.ui.drawGlyph
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -120,6 +131,25 @@ private val favourites = listOf(
     Site("OpenStreetMap", "https://www.openstreetmap.org", 0xFF7EBC6F),
     Site("Project Gutenberg", "https://www.gutenberg.org", 0xFF8B4513),
 )
+
+/** Which hand-drawn logo a start-page tile shows (approximations of the real favicons). */
+private enum class SiteBadgeKind { Apple, Wikipedia, DuckDuckGo, GitHub, HackerNews, Android, OpenStreetMap, Gutenberg, Monogram }
+
+private fun badgeFor(url: String, name: String): SiteBadgeKind {
+    val host = runCatching { Uri.parse(url).host ?: "" }.getOrDefault("").lowercase()
+    val n = name.lowercase()
+    return when {
+        "apple.com" in host || host.endsWith("apple.com") || n == "apple" -> SiteBadgeKind.Apple
+        "wikipedia" in host || "wikipedia" in n -> SiteBadgeKind.Wikipedia
+        "duckduckgo" in host || "duckduckgo" in n -> SiteBadgeKind.DuckDuckGo
+        "github" in host || "github" in n -> SiteBadgeKind.GitHub
+        "ycombinator" in host || "hacker news" in n || "news.ycombinator" in host -> SiteBadgeKind.HackerNews
+        "android" in host || "android" in n -> SiteBadgeKind.Android
+        "openstreetmap" in host || "openstreetmap" in n -> SiteBadgeKind.OpenStreetMap
+        "gutenberg" in host || "gutenberg" in n -> SiteBadgeKind.Gutenberg
+        else -> SiteBadgeKind.Monogram
+    }
+}
 
 /** A saved bookmark / reading-list entry / history item. */
 private data class Link(val url: String, val title: String) {
@@ -556,21 +586,14 @@ fun SafariApp(win: DeskWindow) {
             ToolbarButton(Glyph.ChevronRight, { tab.webView?.goForward() }, enabled = tab.canForward, description = "Forward")
             Spacer(Modifier.width(6.dp))
             Box(Modifier.weight(1f).widthIn(max = 620.dp)) {
-                Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
-                        .background(if (privateWindow) c.controlFillPressed else c.controlFill)
-                        .padding(horizontal = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    DeskTextField(
-                        address, { address = it; editing = true },
-                        Modifier.fillMaxWidth().testTag("browser-address"),
-                        placeholder = "Search or enter website name",
-                        glyph = if (tab.url.startsWith("https")) Glyph.Lock else Glyph.Search,
-                        onSubmit = { editing = false; load(tab, address) },
-                        rounded = 8.dp,
-                    )
-                }
+                DeskTextField(
+                    address, { address = it; editing = true },
+                    Modifier.fillMaxWidth().testTag("browser-address"),
+                    placeholder = "Search or enter website name",
+                    glyph = if (tab.url.startsWith("https")) Glyph.Lock else Glyph.Search,
+                    onSubmit = { editing = false; load(tab, address) },
+                    rounded = 9.dp,
+                )
             }
             Spacer(Modifier.width(6.dp))
         },
@@ -748,113 +771,229 @@ private fun StartPage(
     val frequent = history.map { Link("https://${it.host}", it.host) }
         .distinctBy { it.url }
         .take(6)
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 26.dp, vertical = 22.dp)
-            .testTag("browser-start"),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            GlyphIcon(if (privateWindow) Glyph.Eye else Glyph.Globe, c.accent, 18.dp)
-            Spacer(Modifier.width(8.dp))
-            DeskText(
-                if (privateWindow) "Private Browsing" else "Start Page",
-                Desk.type.headline.copy(fontSize = 22.sp), color = c.text,
-            )
-        }
-        DeskText(
-            if (privateWindow) "Safari won't remember the pages you visit, your searches or your history in this window."
-            else "Favourites, your Reading List and the pages you visit most — all in one place.",
-            Desk.type.caption, color = c.secondaryText, modifier = Modifier.padding(top = 4.dp),
-        )
-        Spacer(Modifier.height(20.dp))
-
-        DeskText("Favourites", Desk.type.bodyStrong.copy(fontSize = 15.sp), color = c.text)
-        Spacer(Modifier.height(10.dp))
-        FlowRow(
-            Modifier.widthIn(max = 760.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+    val top = when {
+        privateWindow && c.dark -> Color(0xFF1D1B2A)
+        privateWindow -> Color(0xFFF0EFF7)
+        c.dark -> Color(0xFF1E222D)
+        else -> Color(0xFFEAF0F8)
+    }
+    val bottom = when {
+        privateWindow && c.dark -> Color(0xFF100F16)
+        privateWindow -> Color(0xFFFBFAFD)
+        c.dark -> Color(0xFF12141A)
+        else -> Color(0xFFF8FAFD)
+    }
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(top, bottom))).testTag("browser-start")) {
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 26.dp, vertical = 24.dp),
         ) {
-            favourites.forEach { site -> SiteTile(site, onOpen) }
-        }
+            if (privateWindow) {
+                Row(
+                    Modifier.widthIn(max = 880.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                        .background(if (c.dark) Color(0x1FFFFFFF) else Color(0xD9FFFFFF))
+                        .border(0.5.dp, c.separator, RoundedCornerShape(14.dp)).padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    GlyphIcon(Glyph.Eye, c.accent, 22.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        DeskText("Private Browsing", Desk.type.bodyStrong.copy(fontSize = 15.sp), color = c.text)
+                        DeskText(
+                            "Safari won't remember the pages you visit, your searches or your history in this window.",
+                            Desk.type.caption, color = c.secondaryText, modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(24.dp))
+            }
 
-        if (frequent.isNotEmpty()) {
-            Spacer(Modifier.height(24.dp))
-            DeskText("Frequently Visited", Desk.type.bodyStrong.copy(fontSize = 15.sp), color = c.text)
+            StartSectionTitle("Favourites")
             Spacer(Modifier.height(10.dp))
             FlowRow(
-                Modifier.widthIn(max = 760.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                Modifier.widthIn(max = 880.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                frequent.forEach { link -> SiteTile(Site(link.host, link.url, 0xFF5B6472), onOpen) }
+                favourites.forEach { site -> SiteTile(site, onOpen) }
             }
-        }
 
-        Spacer(Modifier.height(24.dp))
-        Row(Modifier.widthIn(max = 760.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp))
-            .background(if (c.dark) Color(0x14FFFFFF) else Color(0xB3FFFFFF))
-            .border(0.5.dp, c.separator, RoundedCornerShape(14.dp)).padding(16.dp)) {
-            GlyphIcon(Glyph.Lock, c.accent, 22.dp)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                DeskText("Privacy Report", Desk.type.bodyStrong)
-                DeskText(
-                    if (privateWindow) "Private Browsing is on: this window keeps no history, and cookies from other sites are blocked."
-                    else "${history.size} ${if (history.size == 1) "site" else "sites"} in your history · bookmarks and history stay on this device. " +
-                        "Pages render with Android System WebView, which has no tracker blocker built in.",
-                    Desk.type.caption, color = c.secondaryText, modifier = Modifier.padding(top = 4.dp),
-                )
+            if (frequent.isNotEmpty()) {
+                Spacer(Modifier.height(22.dp))
+                StartSectionTitle("Frequently Visited")
+                Spacer(Modifier.height(10.dp))
+                FlowRow(
+                    Modifier.widthIn(max = 880.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    frequent.forEach { link -> SiteTile(Site(link.host, link.url, 0xFF5B6472), onOpen) }
+                }
             }
-        }
 
-        if (readingList.isNotEmpty()) {
             Spacer(Modifier.height(24.dp))
-            DeskText("Reading List", Desk.type.bodyStrong.copy(fontSize = 15.sp), color = c.text)
-            Spacer(Modifier.height(8.dp))
-            Column(Modifier.widthIn(max = 760.dp).fillMaxWidth()) {
-                readingList.take(5).forEach { link ->
-                    Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp))
-                            .desktopGestures(key = "read-${link.url}", onTap = { onOpenLink(link) })
-                            .padding(horizontal = 8.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        GlyphIcon(Glyph.Eye, c.tertiaryText, 14.dp)
-                        Spacer(Modifier.width(9.dp))
-                        Column(Modifier.weight(1f)) {
-                            DeskText(link.title, Desk.type.body, maxLines = 1)
-                            DeskText(link.host, Desk.type.small, color = c.secondaryText, maxLines = 1)
+            Row(
+                Modifier.widthIn(max = 880.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                    .background(if (c.dark) Color(0x1AFFFFFF) else Color(0xE6FFFFFF))
+                    .border(0.5.dp, c.separator, RoundedCornerShape(14.dp)).padding(16.dp),
+            ) {
+                Box(
+                    Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(c.accent.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center,
+                ) { GlyphIcon(Glyph.Lock, c.accent, 20.dp) }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    DeskText("Privacy Report", Desk.type.bodyStrong)
+                    DeskText(
+                        if (privateWindow) "Private Browsing is on: this window keeps no history, and cookies from other sites are blocked."
+                        else "${history.size} ${if (history.size == 1) "site" else "sites"} in your history · bookmarks and history stay on this device. " +
+                            "Pages render with Android System WebView, which has no tracker blocker built in.",
+                        Desk.type.caption, color = c.secondaryText, modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+            }
+
+            if (readingList.isNotEmpty()) {
+                Spacer(Modifier.height(24.dp))
+                StartSectionTitle("Reading List")
+                Spacer(Modifier.height(8.dp))
+                Column(Modifier.widthIn(max = 880.dp).fillMaxWidth()) {
+                    readingList.take(5).forEach { link ->
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(RoundedCornerShape(10.dp))
+                                .background(if (c.dark) Color(0x0DFFFFFF) else Color(0x99FFFFFF))
+                                .desktopGestures(key = "read-${link.url}", onTap = { onOpenLink(link) })
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            GlyphIcon(Glyph.Eye, c.tertiaryText, 15.dp)
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                DeskText(link.title, Desk.type.body, maxLines = 1)
+                                DeskText(link.host, Desk.type.small, color = c.secondaryText, maxLines = 1)
+                            }
                         }
                     }
                 }
             }
+            Spacer(Modifier.height(28.dp))
         }
-        Spacer(Modifier.height(28.dp))
     }
+}
+
+@Composable
+private fun StartSectionTitle(text: String) {
+    DeskText(
+        text,
+        Desk.type.headline.copy(fontSize = 20.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.3).sp),
+        color = Desk.colors.text,
+    )
 }
 
 @Composable
 private fun SiteTile(site: Site, onOpen: (String) -> Unit) {
     val c = Desk.colors
     Column(
-        Modifier.width(84.dp).clip(RoundedCornerShape(12.dp))
+        Modifier.width(88.dp).clip(RoundedCornerShape(12.dp))
             .desktopGestures(key = "site-${site.url}", onTap = { onOpen(site.url) })
-            .padding(vertical = 6.dp)
+            .padding(top = 4.dp, bottom = 6.dp)
             .testTag("safari-site-${site.name}"),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(
-            Modifier.size(56.dp).clip(RoundedCornerShape(14.dp))
-                .background(Brush.linearGradient(listOf(Color(site.color), Color(site.color).copy(alpha = 0.72f)))),
-            contentAlignment = Alignment.Center,
-        ) {
-            GlyphIcon(Glyph.Globe, Color.White, 26.dp, weight = 1.6f)
-            Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.20f), Color.Transparent))))
-        }
+        SiteBadge(site, 60.dp)
         DeskText(
-            site.name, Desk.type.small.copy(textAlign = TextAlign.Center), color = c.text,
-            maxLines = 2, modifier = Modifier.padding(top = 6.dp),
+            site.name, Desk.type.small.copy(fontSize = 11.sp, textAlign = TextAlign.Center), color = c.text,
+            maxLines = 2, modifier = Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp),
         )
+    }
+}
+
+@Composable
+private fun SiteBadge(site: Site, size: Dp) {
+    val kind = badgeFor(site.url, site.name)
+    val shape = RoundedCornerShape(size * 0.225f)
+    val bg: Brush = when (kind) {
+        SiteBadgeKind.Apple -> Brush.verticalGradient(listOf(Color(0xFF34363B), Color(0xFF070708)))
+        SiteBadgeKind.Wikipedia -> Brush.verticalGradient(listOf(Color.White, Color(0xFFEDEDF0)))
+        SiteBadgeKind.DuckDuckGo -> Brush.verticalGradient(listOf(Color.White, Color(0xFFEFEFF1)))
+        SiteBadgeKind.GitHub -> Brush.verticalGradient(listOf(Color(0xFF30363D), Color(0xFF14181D)))
+        SiteBadgeKind.HackerNews -> Brush.verticalGradient(listOf(Color(0xFFFF7A1C), Color(0xFFFF6600)))
+        SiteBadgeKind.Android -> Brush.verticalGradient(listOf(Color.White, Color(0xFFEEF3EE)))
+        SiteBadgeKind.OpenStreetMap -> Brush.verticalGradient(listOf(Color.White, Color(0xFFEEF3ED)))
+        SiteBadgeKind.Gutenberg -> Brush.verticalGradient(listOf(Color(0xFFFDF7E8), Color(0xFFEDE0C4)))
+        SiteBadgeKind.Monogram -> Brush.linearGradient(listOf(Color(site.color), Color(site.color).copy(alpha = 0.74f)))
+    }
+    Box(
+        Modifier.size(size).clip(shape).background(bg).border(0.5.dp, Color.White.copy(alpha = 0.18f), shape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.size(size)) { drawSiteSymbol(kind, site) }
+        Box(
+            Modifier.matchParentSize().background(
+                Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.10f), Color.Transparent, Color.Black.copy(alpha = 0.05f))),
+            ),
+        )
+    }
+}
+
+private fun DrawScope.drawSiteSymbol(kind: SiteBadgeKind, site: Site) {
+    val s = size.minDimension
+    val u = s / 100f
+    fun p(x: Float, y: Float) = Offset(x * u, y * u)
+    fun letter(t: String, frac: Float, color: Color, serif: Boolean = false, bold: Boolean = true, x: Float = 50f, y: Float = 51f) {
+        val family = if (serif) android.graphics.Typeface.SERIF else android.graphics.Typeface.SANS_SERIF
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            textAlign = android.graphics.Paint.Align.CENTER
+            textSize = s * frac
+            this.color = color.toArgb()
+            isFakeBoldText = bold
+            typeface = android.graphics.Typeface.create(family, if (bold) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+        }
+        val fm = paint.fontMetrics
+        drawContext.canvas.nativeCanvas.drawText(t, x * u, y * u - (fm.ascent + fm.descent) / 2f, paint)
+    }
+    when (kind) {
+        SiteBadgeKind.Apple -> scale(0.72f, 0.72f, p(50f, 52f)) { drawGlyph(Glyph.Apple, Color.White) }
+        SiteBadgeKind.Wikipedia -> letter("W", 0.60f, Color(0xFF111111), serif = true)
+        SiteBadgeKind.DuckDuckGo -> {
+            drawCircle(Color(0xFFDE5833), 33f * u, p(50f, 50f))
+            drawOval(Color.White, topLeft = p(29f, 45f), size = Size(40f * u, 22f * u))
+            drawCircle(Color.White, 12.5f * u, p(62f, 39f))
+            val beak = androidx.compose.ui.graphics.Path().apply {
+                moveTo(72f * u, 39f * u); lineTo(86f * u, 43f * u); lineTo(72f * u, 47f * u); close()
+            }
+            drawPath(beak, Color(0xFFFFC93C))
+            drawCircle(Color(0xFF3A2A20), 2.2f * u, p(65f, 36.5f))
+        }
+        SiteBadgeKind.GitHub -> {
+            val earL = androidx.compose.ui.graphics.Path().apply { moveTo(38f * u, 34f * u); lineTo(33f * u, 12f * u); lineTo(50f * u, 26f * u); close() }
+            val earR = androidx.compose.ui.graphics.Path().apply { moveTo(62f * u, 34f * u); lineTo(67f * u, 12f * u); lineTo(50f * u, 26f * u); close() }
+            drawPath(earL, Color.White); drawPath(earR, Color.White)
+            drawOval(Color.White, topLeft = p(24f, 50f), size = Size(52f * u, 44f * u))
+            drawCircle(Color.White, 19f * u, p(50f, 47f))
+            drawCircle(Color(0xFF1B2027), 1.9f * u, p(43f, 45f))
+            drawCircle(Color(0xFF1B2027), 1.9f * u, p(57f, 45f))
+        }
+        SiteBadgeKind.HackerNews -> letter("Y", 0.58f, Color.White)
+        SiteBadgeKind.Android -> {
+            val green = Color(0xFF3DDC84)
+            drawArc(green, 180f, 180f, true, topLeft = p(28f, 22f), size = Size(44f * u, 44f * u))
+            drawLine(green, p(37f, 24f), p(31f, 13f), 3.4f * u, androidx.compose.ui.graphics.StrokeCap.Round)
+            drawLine(green, p(63f, 24f), p(69f, 13f), 3.4f * u, androidx.compose.ui.graphics.StrokeCap.Round)
+            drawCircle(Color.White, 3.4f * u, p(41f, 35f))
+            drawCircle(Color.White, 3.4f * u, p(59f, 35f))
+            drawRoundRect(green, topLeft = p(31f, 50f), size = Size(38f * u, 32f * u), cornerRadius = androidx.compose.ui.geometry.CornerRadius(6f * u))
+        }
+        SiteBadgeKind.OpenStreetMap -> {
+            val green = Color(0xFF7EBC6F)
+            drawLine(green, p(60f, 60f), p(78f, 78f), 11f * u, androidx.compose.ui.graphics.StrokeCap.Round)
+            drawCircle(green, 26f * u, p(44f, 44f))
+            drawCircle(Color.White, 19f * u, p(44f, 44f))
+            drawLine(green, p(33f, 36f), p(55f, 52f), 4f * u, androidx.compose.ui.graphics.StrokeCap.Round)
+            drawLine(green, p(38f, 56f), p(52f, 34f), 4f * u, androidx.compose.ui.graphics.StrokeCap.Round)
+            drawCircle(green, 26f * u, p(44f, 44f), style = Stroke(7f * u))
+        }
+        SiteBadgeKind.Gutenberg -> letter("G", 0.58f, Color(0xFF6B4A2B), serif = true)
+        SiteBadgeKind.Monogram -> letter(site.name.firstOrNull()?.uppercaseChar()?.toString() ?: "?", 0.46f, Color.White)
     }
 }
 

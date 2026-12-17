@@ -117,12 +117,17 @@ private fun MenuTitle(m: MenuDef, index: Int, open: Boolean, fg: Color, desk: De
             .desktopGestures(key = "mb$index-${m.title}", onTap = {
                 desk.showMenu(OpenMenu("mb$index", Offset(pos.x, pos.y + h + 2f), m.entries, index))
             })
-            .padding(horizontal = if (m.glyph != null) 10.dp else 8.dp)
+            .padding(horizontal = if (m.glyph != null) 9.dp else 8.dp)
             .testTag("menubar-${if (m.glyph != null) "system" else m.title}"),
         contentAlignment = Alignment.Center,
     ) {
         if (m.glyph != null) GlyphIcon(m.glyph, fg, 15.dp, weight = 1.9f)
-        else DeskText(m.title, Desk.type.menu.copy(fontWeight = if (m.bold) FontWeight.Bold else FontWeight.Medium, shadow = textShadow), color = fg, maxLines = 1)
+        else DeskText(
+            m.title,
+            Desk.type.menu.copy(fontWeight = if (m.bold) FontWeight.Bold else FontWeight.Medium, shadow = textShadow),
+            color = fg,
+            maxLines = 1,
+        )
     }
 }
 
@@ -181,13 +186,16 @@ private fun StatusItems(fg: Color, desk: DesktopController, compact: Boolean) {
 private fun StatusButton(tag: String, fg: Color, onClick: (Offset) -> Unit, active: Boolean = false, content: @Composable () -> Unit) {
     var pos by remember { mutableStateOf(Offset.Zero) }
     var h by remember { mutableStateOf(0) }
+    val src = remember { MutableInteractionSource() }
+    val hovered by src.collectIsHoveredAsState()
     Row(
         Modifier
             .fillMaxHeight()
             .padding(vertical = 2.dp)
             .onGloballyPositioned { pos = it.positionInRoot(); h = it.size.height }
-            .clip(RoundedCornerShape(6.dp))
-            .background(if (active) fg.copy(alpha = 0.18f) else Color.Transparent)
+            .clip(RoundedCornerShape(5.dp))
+            .background(if (active) fg.copy(alpha = 0.20f) else if (hovered) fg.copy(alpha = 0.10f) else Color.Transparent)
+            .hoverable(src)
             .desktopGestures(key = tag, onTap = { onClick(Offset(pos.x, pos.y + h + 2f)) })
             .padding(horizontal = 7.dp)
             .testTag("status-$tag"),

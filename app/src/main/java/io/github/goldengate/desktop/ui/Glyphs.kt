@@ -26,7 +26,7 @@ import kotlin.math.sin
  * None of these are copies of SF Symbols; they are simple geometric drawings.
  */
 enum class Glyph {
-    Emblem, Wifi, WifiOff, Bluetooth, Speaker, SpeakerMute, Battery, ControlCenter, Search, Moon, Sun,
+    Emblem, Apple, Wifi, WifiOff, Bluetooth, Speaker, SpeakerMute, Battery, ControlCenter, Search, Moon, Sun,
     Display, Mirror, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Plus, Minus, Close, Check,
     Sidebar, Grid, ListView, Columns, Share, Gear, Star, StarFill, Play, Pause, Next, Prev, Shuffle, Repeat,
     Trash, Folder, Doc, Image, Note, House, Download, Clock, Globe, Refresh, Lock, Keyboard, Mouse, Gamepad,
@@ -65,6 +65,27 @@ fun DrawScope.drawGlyph(glyph: Glyph, color: Color, weight: Float = 1.7f) {
             path({ m(2f, 7f); q(7f, 4f, 7f, 4f); q(12f, 15f, 17f, 4f); q(17f, 4f, 22f, 7f) })
             line(2f, 15f, 22f, 15f)
         }
+        Glyph.Apple -> {
+            // Fruit silhouette for the menu bar: two-lobed body with a dimple and a leaf.
+            path({
+                m(12f, 7.7f)
+                c(10.9f, 6.7f, 9.3f, 6.5f, 8.1f, 7.0f)
+                c(5.5f, 8.1f, 3.9f, 10.9f, 4.1f, 13.8f)
+                c(4.3f, 17.1f, 6.7f, 20.5f, 9.5f, 20.6f)
+                c(10.5f, 20.6f, 11.3f, 20.1f, 12f, 20.1f)
+                c(12.7f, 20.1f, 13.5f, 20.6f, 14.5f, 20.6f)
+                c(17.3f, 20.5f, 19.7f, 17.1f, 19.9f, 13.8f)
+                c(20.1f, 10.9f, 18.5f, 8.1f, 15.9f, 7.0f)
+                c(14.7f, 6.5f, 13.1f, 6.7f, 12f, 7.7f)
+                close()
+            }, fill = true)
+            path({
+                m(12.9f, 5.8f)
+                c(13.1f, 3.9f, 14.9f, 2.2f, 17.5f, 2.2f)
+                c(17.6f, 4.3f, 15.8f, 5.9f, 12.9f, 5.8f)
+                close()
+            }, fill = true)
+        }
         Glyph.Wifi, Glyph.WifiOff -> {
             arc(12f, 19f, 13f, 225f, 90f); arc(12f, 19f, 8.5f, 225f, 90f); arc(12f, 19f, 4f, 225f, 90f)
             circle(12f, 19f, 1.2f, true)
@@ -78,8 +99,9 @@ fun DrawScope.drawGlyph(glyph: Glyph, color: Color, weight: Float = 1.7f) {
         }
         Glyph.Battery -> { rrect(2.5f, 7f, 17f, 10f, 3f); rrect(21f, 10f, 1.2f, 4f, 0.6f, true) }
         Glyph.ControlCenter -> {
-            rrect(3f, 5f, 18f, 6f, 3f); circle(18f, 8f, 1.6f, true)
-            rrect(3f, 13f, 18f, 6f, 3f); circle(6f, 16f, 1.6f, true)
+            // Two stacked switches, the way Control Center looks in the menu bar.
+            rrect(3f, 4.6f, 18f, 6.4f, 3.2f); circle(17.6f, 7.8f, 1.95f, true)
+            rrect(3f, 13f, 18f, 6.4f, 3.2f); circle(6.4f, 16.2f, 1.95f, true)
         }
         Glyph.Search -> { circle(10.5f, 10.5f, 6f); line(15f, 15f, 20f, 20f) }
         Glyph.Moon -> path({ m(15f, 3.5f); c(8f, 4.5f, 6f, 14f, 11f, 18f); c(14f, 20.5f, 18.5f, 20f, 21f, 17f); c(14f, 17f, 10.5f, 9f, 15f, 3.5f); close() })

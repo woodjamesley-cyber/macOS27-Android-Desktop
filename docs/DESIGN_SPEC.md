@@ -34,10 +34,15 @@ This document separates what has been **publicly reported** about macOS 27 from 
 * **Spring parameters.** Damping and stiffness values were tuned by eye to feel similar.
 * **Genie minimize.** Approximated by shrinking and translating the window toward its Dock tile,
   squeezing width faster than height. A true mesh warp would need custom GL and is not implemented.
-* **Wallpapers.** Original procedural gradients ("Golden Hour", "Bay Fog", "Aurora", "Midnight Bloom", "Citrus", "Graphite", …),
-  inspired by the release's San Francisco theme but not copies of any Apple wallpaper.
-* **App icons.** Original layered vector icons with a glass bevel; the "System" menu uses an
-  abstract emblem rather than any trademarked logo.
+* **Wallpapers.** Original procedural scenes and gradients painted in code ("GoldenGate" — a sunset
+  bay with a bridge silhouette, "Tahoe" glass ribbons, "Sonoma" hills, "Sequoia" ridges, plus
+  "Golden Hour", "Bay Fog", "Aurora", "Midnight Bloom", "Citrus" and "Graphite"), inspired by the
+  release's San Francisco theme but not copies of any Apple wallpaper.
+* **App icons.** Original code-drawn icons styled after the familiar macOS icon shapes (the Finder
+  face, Safari compass, Photos pinwheel, Calendar date card, Notes pad, Music note, Terminal prompt,
+  Calculator keys, metal Settings gear and wire-mesh Trash), with layered gradients, glass sheen and
+  specular rims. The system menu shows a code-drawn fruit silhouette modeled on the classic Apple
+  menu mark.
 * **Sounds.** Synthesized at runtime (short sine/noise envelopes); none are Apple recordings.
 * **Apps.** Functionality of Finder/Notes/Calendar/etc. is modelled on general desktop conventions,
   not reverse-engineered from macOS.

@@ -25,10 +25,14 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -98,36 +102,63 @@ fun FileIcon(entry: FsEntry, size: Dp, modifier: Modifier = Modifier) {
     }
 }
 
+/** The classic tabbed desktop folder, with a soft body gradient and an embossed symbol. */
 fun DrawScope.drawFolder(name: String = "") {
     val w = size.width; val h = size.height
-    val top = h * 0.2f
+    val top = h * 0.17f
+    val bottom = h * 0.87f
+    // Soft contact shadow under the folder.
+    drawOval(Color.Black.copy(alpha = 0.16f), topLeft = Offset(w * 0.12f, bottom - h * 0.04f), size = Size(w * 0.76f, h * 0.12f))
+    // Back panel with the tab.
     val back = Path().apply {
-        moveTo(w * 0.06f, top + h * 0.06f)
-        quadraticTo(w * 0.06f, top, w * 0.12f, top)
-        lineTo(w * 0.38f, top)
-        lineTo(w * 0.46f, top + h * 0.08f)
-        lineTo(w * 0.88f, top + h * 0.08f)
-        quadraticTo(w * 0.94f, top + h * 0.08f, w * 0.94f, top + h * 0.14f)
-        lineTo(w * 0.94f, h * 0.84f)
-        lineTo(w * 0.06f, h * 0.84f)
+        moveTo(w * 0.055f, top + h * 0.075f)
+        quadraticTo(w * 0.055f, top, w * 0.115f, top)
+        lineTo(w * 0.375f, top)
+        quadraticTo(w * 0.43f, top, w * 0.47f, top + h * 0.055f)
+        lineTo(w * 0.505f, top + h * 0.095f)
+        lineTo(w * 0.885f, top + h * 0.095f)
+        quadraticTo(w * 0.945f, top + h * 0.095f, w * 0.945f, top + h * 0.16f)
+        lineTo(w * 0.945f, bottom)
+        lineTo(w * 0.055f, bottom)
         close()
     }
-    drawPath(back, Brush.verticalGradient(listOf(Color(0xFF5AB4F5), Color(0xFF3D97E6)), top, h * 0.84f))
-    val frontTop = top + h * 0.16f
+    drawPath(back, Brush.verticalGradient(listOf(Color(0xFF3F9BF0), Color(0xFF2475DD)), startY = top, endY = bottom))
+    // Inner darker slot where the front edge sits.
     drawRoundRect(
-        Brush.verticalGradient(listOf(Color(0xFF8DD0FF), Color(0xFF58AEF2)), frontTop, h * 0.86f),
-        topLeft = Offset(w * 0.04f, frontTop), size = Size(w * 0.92f, h * 0.86f - frontTop), cornerRadius = CornerRadius(w * 0.06f),
+        Color(0xFF1762C6).copy(alpha = 0.70f),
+        topLeft = Offset(w * 0.07f, top + h * 0.20f), size = Size(w * 0.86f, h * 0.07f), cornerRadius = CornerRadius(w * 0.04f),
     )
-    drawLine(Color.White.copy(alpha = 0.55f), Offset(w * 0.08f, frontTop + 1.5f), Offset(w * 0.92f, frontTop + 1.5f), 1.2f)
-    // Special folders get an embossed symbol, like Finder.
-    val glyph = when (name) {
-        "Documents" -> Glyph.Doc; "Downloads" -> Glyph.Download; "Pictures" -> Glyph.Image
-        "Music" -> Glyph.Music; "Desktop" -> Glyph.Desktop; else -> null
+    // Front panel.
+    val frontTop = top + h * 0.235f
+    val frontH = bottom - frontTop
+    drawRoundRect(
+        Brush.verticalGradient(listOf(Color(0xFF93D2FF), Color(0xFF5FB2F6), Color(0xFF358CE8)), startY = frontTop, endY = bottom),
+        topLeft = Offset(w * 0.04f, frontTop), size = Size(w * 0.92f, frontH), cornerRadius = CornerRadius(w * 0.075f),
+    )
+    // Glossy top edge and side glints.
+    drawLine(Color.White.copy(alpha = 0.65f), Offset(w * 0.10f, frontTop + h * 0.022f), Offset(w * 0.90f, frontTop + h * 0.022f), h * 0.018f, StrokeCap.Round)
+    drawRect(
+        Brush.horizontalGradient(0f to Color.White.copy(alpha = 0.28f), 0.16f to Color.Transparent, 0.84f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.10f)),
+        topLeft = Offset(w * 0.04f, frontTop), size = Size(w * 0.92f, frontH),
+    )
+    drawLine(Color(0xFF1D6BD4).copy(alpha = 0.35f), Offset(w * 0.085f, bottom - h * 0.03f), Offset(w * 0.915f, bottom - h * 0.03f), h * 0.016f, StrokeCap.Round)
+    // Special folders get a light embossed symbol, like Finder.
+    val key = name.lowercase()
+    val glyph = when {
+        key.startsWith("document") -> Glyph.Doc
+        key.startsWith("download") -> Glyph.Download
+        key.startsWith("picture") || key.startsWith("photo") -> Glyph.Image
+        key.startsWith("music") -> Glyph.Music
+        key.startsWith("desktop") -> Glyph.Desktop
+        key.startsWith("movie") || key.startsWith("video") -> Glyph.Play
+        key.startsWith("application") -> Glyph.Grid
+        key.startsWith("trash") -> Glyph.Trash
+        else -> null
     }
     if (glyph != null) {
-        val gs = w * 0.34f
-        translate(w / 2f - gs / 2f, frontTop + (h * 0.86f - frontTop) / 2f - gs / 2f) {
-            drawIntoGlyph(glyph, gs, Color(0xFF2F7FC9).copy(alpha = 0.75f))
+        val gs = w * 0.30f
+        translate(w / 2f - gs / 2f, frontTop + frontH / 2f - gs / 2f + h * 0.01f) {
+            drawIntoGlyph(glyph, gs, Color.White.copy(alpha = 0.82f))
         }
     }
 }
@@ -135,22 +166,36 @@ fun DrawScope.drawFolder(name: String = "") {
 private fun DrawScope.drawIntoGlyph(glyph: Glyph, s: Float, color: Color) {
     val old = drawContext.size
     drawContext.size = Size(s, s)
-    drawGlyph(glyph, color, 2f)
+    drawGlyph(glyph, color, 2.1f)
     drawContext.size = old
 }
 
+/** A clean white document page with a folded corner, faint text lines and a coloured badge. */
 fun DrawScope.drawDocument(kind: FileKind, ext: String, dark: Boolean) {
     val w = size.width; val h = size.height
-    val l = w * 0.18f; val r = w * 0.82f; val t = h * 0.06f; val b = h * 0.94f
-    val fold = w * 0.2f
+    val l = w * 0.17f; val r = w * 0.83f; val t = h * 0.055f; val b = h * 0.945f
+    val fold = w * 0.215f
     val page = Path().apply {
-        moveTo(l + 3f, t); lineTo(r - fold, t); lineTo(r, t + fold); lineTo(r, b - 3f)
-        quadraticTo(r, b, r - 3f, b); lineTo(l + 3f, b); quadraticTo(l, b, l, b - 3f); lineTo(l, t + 3f); quadraticTo(l, t, l + 3f, t); close()
+        moveTo(l + w * 0.045f, t)
+        lineTo(r - fold, t)
+        lineTo(r, t + fold)
+        lineTo(r, b - w * 0.045f)
+        quadraticTo(r, b, r - w * 0.045f, b)
+        lineTo(l + w * 0.045f, b)
+        quadraticTo(l, b, l, b - w * 0.045f)
+        lineTo(l, t + w * 0.045f)
+        quadraticTo(l, t, l + w * 0.045f, t)
+        close()
     }
-    drawPath(page, Color(0x33000000), style = Stroke(2.5f))
-    drawPath(page, Color.White)
-    val ear = Path().apply { moveTo(r - fold, t); lineTo(r - fold, t + fold - 2f); quadraticTo(r - fold, t + fold, r - fold + 2f, t + fold); lineTo(r, t + fold); close() }
-    drawPath(ear, Color(0xFFDADDE3))
+    // Soft drop shadow.
+    drawOval(Color.Black.copy(alpha = 0.16f), topLeft = Offset(l + w * 0.02f, b - h * 0.05f), size = Size(r - l - w * 0.04f, h * 0.09f))
+    drawPath(page, Brush.verticalGradient(listOf(Color(0xFFFFFFFF), Color(0xFFF5F6FA), Color(0xFFE9ECF2)), startY = t, endY = b))
+    drawPath(page, Color(0xFF8E93A0).copy(alpha = 0.42f), style = Stroke(w * 0.012f))
+    // Folded corner.
+    val ear = Path().apply { moveTo(r - fold, t); lineTo(r - fold, t + fold); lineTo(r, t + fold); close() }
+    drawPath(ear, Brush.linearGradient(listOf(Color(0xFFFFFFFF), Color(0xFFCDD3DE)), start = Offset(r - fold, t), end = Offset(r, t + fold)))
+    drawLine(Color(0xFFA9B0BF).copy(alpha = 0.6f), Offset(r - fold, t + fold), Offset(r - fold, t), w * 0.009f, StrokeCap.Round)
+    drawLine(Color(0xFFA9B0BF).copy(alpha = 0.6f), Offset(r - fold, t + fold), Offset(r, t + fold), w * 0.009f, StrokeCap.Round)
     val accent = when (kind) {
         FileKind.Text, FileKind.Markdown -> Color(0xFF8E8E93)
         FileKind.Csv -> Color(0xFF30A14E)
@@ -162,28 +207,47 @@ fun DrawScope.drawDocument(kind: FileKind, ext: String, dark: Boolean) {
         FileKind.Image -> Color(0xFF34C759)
         else -> Color(0xFF8E8E93)
     }
-    // Faux text lines.
     if (kind == FileKind.Text || kind == FileKind.Markdown || kind == FileKind.Other) {
-        val lh = h * 0.07f
-        var y = t + fold + lh
+        // Faux text lines.
+        val lh = h * 0.068f
+        var y = t + fold + lh * 1.05f
         var i = 0
-        while (y < b - h * 0.28f) {
-            val len = if (i % 4 == 3) 0.5f else 0.9f
-            drawLine(Color(0xFFC7C7CC), Offset(l + w * 0.08f, y), Offset(l + (r - l - w * 0.16f) * len + w * 0.08f, y), 1.6f)
+        while (y < b - h * 0.34f) {
+            val len = if (i % 4 == 3) 0.52f else 0.94f
+            val x0 = l + w * 0.085f
+            val full = (r - l) - w * 0.17f
+            drawLine(Color(0xFFCDD1D9), Offset(x0, y), Offset(x0 + full * len, y), h * 0.021f, StrokeCap.Round)
             y += lh; i++
         }
     } else {
-        val gs = w * 0.36f
-        translate(w / 2f - gs / 2f, t + fold * 0.9f) { drawIntoGlyph(when (kind) {
-            FileKind.Audio -> Glyph.Music; FileKind.Video -> Glyph.Play; FileKind.Web -> Glyph.Globe
-            FileKind.Csv -> Glyph.Grid; FileKind.Archive -> Glyph.Folder; FileKind.Pdf -> Glyph.Doc; else -> Glyph.Doc
-        }, gs, accent) }
+        val gs = w * 0.34f
+        translate(w / 2f - gs / 2f, t + fold * 0.75f) {
+            drawIntoGlyph(when (kind) {
+                FileKind.Audio -> Glyph.Music; FileKind.Video -> Glyph.Play; FileKind.Web -> Glyph.Globe
+                FileKind.Csv -> Glyph.Grid; FileKind.Archive -> Glyph.Folder; FileKind.Pdf -> Glyph.Doc; else -> Glyph.Doc
+            }, gs, accent)
+        }
     }
+    // Coloured badge with the file extension, like a Finder info badge.
     if (ext.isNotBlank()) {
-        val bandH = h * 0.16f
-        drawRoundRect(accent, Offset(l + w * 0.06f, b - bandH - h * 0.06f), Size(r - l - w * 0.12f, bandH), CornerRadius(3f))
+        val bandH = h * 0.155f
+        val bandW = r - l - w * 0.12f
+        val bandTop = b - bandH - h * 0.055f
+        drawRoundRect(Brush.verticalGradient(listOf(accent, darken(accent, 0.16f)), startY = bandTop, endY = bandTop + bandH), topLeft = Offset(l + w * 0.06f, bandTop), size = Size(bandW, bandH), cornerRadius = CornerRadius(bandH * 0.32f))
+        drawRoundRect(Color.White.copy(alpha = 0.25f), topLeft = Offset(l + w * 0.06f, bandTop + bandH * 0.10f), size = Size(bandW, bandH * 0.28f), cornerRadius = CornerRadius(bandH * 0.16f))
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            textAlign = android.graphics.Paint.Align.CENTER
+            color = Color.White.toArgb()
+            textSize = bandH * 0.72f
+            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
+            isFakeBoldText = true
+        }
+        val baseline = bandTop + bandH * 0.5f - (paint.descent() + paint.ascent()) / 2f
+        drawContext.canvas.nativeCanvas.drawText(ext, w / 2f, baseline, paint)
     }
 }
+
+private fun darken(c: Color, amount: Float): Color = Color(c.red * (1f - amount), c.green * (1f - amount), c.blue * (1f - amount), c.alpha)
 
 /** File extension badge text drawn over [FileIcon] by callers that need it. */
 @Composable
