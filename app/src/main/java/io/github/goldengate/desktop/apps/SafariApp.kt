@@ -538,9 +538,11 @@ fun SafariApp(win: DeskWindow) {
         },
     ))
 
+    val compactBar = win.w < 560f
     WindowScaffold(
         title = "Safari",
         showTitle = false,
+        flexibleLeading = compactBar,
         sidebar = {
             Column(Modifier.fillMaxSize()) {
                 SidebarHeader("Safari")
@@ -599,21 +601,25 @@ fun SafariApp(win: DeskWindow) {
         },
         toolbar = {
             ToolbarButton(Glyph.Refresh, { tab.webView?.reload() }, enabled = tab.url.isNotEmpty(), description = "Reload")
-            ToolbarButton(Glyph.Share, { share() }, enabled = tab.url.startsWith("http"), description = "Share")
-            ToolbarButton(
-                if (tab.url.isNotEmpty() && bookmarks.any { it.url == tab.url }) Glyph.StarFill else Glyph.Star,
-                { toggleBookmark(tab.url, tab.title) },
-                enabled = tab.url.startsWith("http"), active = bookmarks.any { it.url == tab.url }, description = "Bookmark",
-            )
-            ToolbarButton(Glyph.Search, { showFind = !showFind; if (!showFind) tab.webView?.clearMatches() }, active = showFind, description = "Find on Page")
+            if (!compactBar) {
+                ToolbarButton(Glyph.Share, { share() }, enabled = tab.url.startsWith("http"), description = "Share")
+                ToolbarButton(
+                    if (tab.url.isNotEmpty() && bookmarks.any { it.url == tab.url }) Glyph.StarFill else Glyph.Star,
+                    { toggleBookmark(tab.url, tab.title) },
+                    enabled = tab.url.startsWith("http"), active = bookmarks.any { it.url == tab.url }, description = "Bookmark",
+                )
+                ToolbarButton(Glyph.Search, { showFind = !showFind; if (!showFind) tab.webView?.clearMatches() }, active = showFind, description = "Find on Page")
+            }
             Row(
                 Modifier.clip(RoundedCornerShape(14.dp)).desktopGestures(key = "safari-tabs", onTap = { showTabs = !showTabs })
                     .padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ToolbarButton(Glyph.Grid, { showTabs = !showTabs }, active = showTabs, description = "Tab Overview", modifier = Modifier.testTag("browser-tab-overview"))
-                DeskText("${tabs.size}", Desk.type.small, color = c.secondaryText)
-                Spacer(Modifier.width(4.dp))
+                if (!compactBar) {
+                    DeskText("${tabs.size}", Desk.type.small, color = c.secondaryText)
+                    Spacer(Modifier.width(4.dp))
+                }
             }
         },
     ) {

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -184,24 +185,27 @@ fun NotificationCenterPanel(modifier: Modifier = Modifier) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { delay(1000); now = System.currentTimeMillis() } }
     val date = Date(now)
+    Box(
+        modifier.width(364.dp).fillMaxHeight().padding(top = Tokens.menuBarHeight + 6.dp, end = 10.dp, bottom = 10.dp),
+    ) {
+    GlassSurface(Modifier.fillMaxSize(), cornerRadius = 26.dp, material = GlassMaterial.Regular, elevation = 18.dp) {
     Column(
-        modifier.width(364.dp).fillMaxHeight().padding(top = Tokens.menuBarHeight + 6.dp, end = 10.dp, bottom = 10.dp)
-            .verticalScroll(rememberScrollState()).testTag("notification-center"),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 10.dp).testTag("notification-center"),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         // Date and clock header, like the top of macOS Notification Center.
         Column(Modifier.padding(start = 6.dp, top = 2.dp, bottom = 4.dp)) {
             DeskText(
                 SimpleDateFormat("EEEE, MMMM d", Locale.getDefault()).format(date),
-                Desk.type.bodyStrong.copy(fontSize = 14.sp), color = Color.White.copy(alpha = 0.92f), maxLines = 1,
+                Desk.type.bodyStrong.copy(fontSize = 14.sp), color = c.secondaryText, maxLines = 1,
             )
             DeskText(
                 SimpleDateFormat(if (desk.settings.clock24h) "HH:mm" else "h:mm a", Locale.getDefault()).format(date),
-                Desk.type.largeTitle.copy(fontSize = 36.sp, fontWeight = FontWeight.Bold), color = Color.White, maxLines = 1,
+                Desk.type.largeTitle.copy(fontSize = 36.sp, fontWeight = FontWeight.Bold), color = c.text, maxLines = 1,
             )
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            DeskText("Notifications", Desk.type.headline.copy(fontSize = 17.sp), color = Color.White, modifier = Modifier.weight(1f).padding(start = 6.dp))
+            DeskText("Notifications", Desk.type.headline.copy(fontSize = 17.sp), color = c.text, modifier = Modifier.weight(1f).padding(start = 6.dp))
             if (groups.isNotEmpty()) GlassSurface(
                 Modifier.desktopGestures(key = "clearall", onTap = { desk.notifications.clearAll() }).testTag("notifications-clear-all"),
                 cornerRadius = 14.dp, material = GlassMaterial.Regular,
@@ -222,12 +226,12 @@ fun NotificationCenterPanel(modifier: Modifier = Modifier) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (g.items.size > 1) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 6.dp)) {
-                        DeskText(g.appName, Desk.type.bodyStrong, color = Color.White, modifier = Modifier.weight(1f))
-                        DeskText(if (open) "Show Less" else "${g.items.size} notifications", Desk.type.caption, color = Color.White.copy(alpha = 0.85f),
+                        DeskText(g.appName, Desk.type.bodyStrong, color = c.text, modifier = Modifier.weight(1f))
+                        DeskText(if (open) "Show Less" else "${g.items.size} notifications", Desk.type.caption, color = c.secondaryText,
                             modifier = Modifier.desktopGestures(key = "exp-${g.appId}", onTap = { expanded[g.appId] = !open }).padding(4.dp))
-                        Box(Modifier.padding(start = 6.dp).size(20.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.25f))
+                        Box(Modifier.padding(start = 6.dp).size(20.dp).clip(CircleShape).background(c.controlFillPressed)
                             .desktopGestures(key = "clr-${g.appId}", onTap = { desk.notifications.clearApp(g.appId) }), contentAlignment = Alignment.Center) {
-                            GlyphIcon(Glyph.Close, Color.White, 9.dp, weight = 2.6f)
+                            GlyphIcon(Glyph.Close, c.secondaryText, 9.dp, weight = 2.6f)
                         }
                     }
                 }
@@ -241,13 +245,15 @@ fun NotificationCenterPanel(modifier: Modifier = Modifier) {
             }
         }
         // Widgets.
-        DeskText("Widgets", Desk.type.headline.copy(fontSize = 17.sp), color = Color.White, modifier = Modifier.padding(start = 6.dp, top = 8.dp))
+        DeskText("Widgets", Desk.type.headline.copy(fontSize = 17.sp), color = c.text, modifier = Modifier.padding(start = 6.dp, top = 8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             CalendarWidget(desk, Modifier.weight(1f))
             ClockWidget(Modifier.weight(1f))
         }
         UpNextWidget(desk)
         NowPlayingWidget(desk)
+    }
+    }
     }
 }
 

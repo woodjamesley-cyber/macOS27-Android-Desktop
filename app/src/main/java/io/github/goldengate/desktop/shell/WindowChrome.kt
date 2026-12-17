@@ -100,6 +100,8 @@ fun WindowScaffold(
     sidebarWidth: Dp = Tokens.sidebarWidth,
     toolbar: @Composable RowScope.() -> Unit = {},
     toolbarLeading: @Composable RowScope.() -> Unit = {},
+    /** When true the leading area is flexible and fills the free toolbar space (no trailing spacer). */
+    flexibleLeading: Boolean = false,
     showTitle: Boolean = true,
     contentBackground: Color? = null,
     darkToolbar: Boolean = false,
@@ -142,11 +144,11 @@ fun WindowScaffold(
                 if (!showSidebar) {
                     TrafficLights(Modifier.padding(start = 6.dp, end = 10.dp))
                 }
-                if (sidebar != null) {
+                if (sidebar != null && !narrow) {
                     ToolbarButton(
                         Glyph.Sidebar, { sidebarOpen = !sidebarOpen },
                         modifier = Modifier.graphicsLayer { alpha = chromeAlpha },
-                        description = "Toggle Sidebar", enabled = !narrow,
+                        description = "Toggle Sidebar", enabled = true,
                     )
                     Spacer(Modifier.width(4.dp))
                 }
@@ -157,7 +159,7 @@ fun WindowScaffold(
                         if (subtitle != null) DeskText(subtitle, Desk.type.caption, color = c.secondaryText, maxLines = 1)
                     }
                 }
-                Spacer(Modifier.weight(1f))
+                if (!flexibleLeading) Spacer(Modifier.weight(1f))
                 Row(
                     Modifier.graphicsLayer { alpha = chromeAlpha },
                     verticalAlignment = Alignment.CenterVertically,
