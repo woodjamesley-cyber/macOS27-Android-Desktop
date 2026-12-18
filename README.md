@@ -55,7 +55,8 @@ Full settings, ADB access, persistent install and limitations: [docs/VM_ISO.md](
 ## Run any x86/x86_64 OS on Android (VM app)
 
 `GoldenGateVM.apk` is a separate Android app that contains a complete PC virtual machine. It
-bundles the QEMU emulator (x86_64, from the Termux packages) and runs it without root, so you can
+bundles the QEMU emulator for 64-bit ARM phones/tablets and x86_64 devices (from the Termux
+packages) and runs it without root, so you can
 boot **Windows, Linux, BSD, DOS, Android-x86** and other x86/x86_64 OS files — including
 `GoldenGateDesktop-x86_64.iso` itself — on an Android phone or tablet.
 
@@ -174,4 +175,4 @@ passes — a versioned GitHub Release with the APK, the VM app APK, the ISO and 
 ## License
 
 MIT — see [LICENSE](LICENSE). Inter font: SIL Open Font License 1.1 ([third_party_licenses](third_party_licenses)).
-The VM app bundles the QEMU emulator (GPL-2.0, built from Termux packages); see [docs/VM_APP.md](docs/VM_APP.md#license-and-source).
+The VM app bundles the QEMU emulator (GPL-2.0, built from Termux x86_64 and aarch64 packages); see [docs/VM_APP.md](docs/VM_APP.md#license-and-source).

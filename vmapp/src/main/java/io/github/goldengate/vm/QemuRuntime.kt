@@ -1,67 +1,123 @@
 package io.github.goldengate.vm
 
 import android.content.Context
+import android.os.Build
 import java.io.BufferedInputStream
 import java.io.File
+import java.io.FilterInputStream
 import java.net.ServerSocket
 import java.util.concurrent.TimeUnit
 import java.util.zip.ZipInputStream
 
-/** QEMU runtime stored in the app's private folder (unpacked from assets/qemu-runtime.zip). */
-class QemuRuntime(private val context: Context) {
+/**
+ * QEMU runtime stored in the app's private folder.
+ *
+ * The APK bundles two engines: `qemu-runtime-x86_64.zip` (for x86_64 devices and emulators)
+ * and `qemu-runtime-arm64.zip` (for 64-bit ARM phones and tablets). The one that matches the
+ * device CPU is unpacked into `files/qemu-<abi>/` on first start.
+ */
+class QemuRuntime(
+    private val context: Context,
+    abis: List<String> = Build.SUPPORTED_ABIS.toList(),
+) {
     val filesDir: File = context.filesDir
-    val qemuDir: File = File(filesDir, "qemu")
-    val usrDir: File = File(qemuDir, "usr")
-    val binDir: File = File(usrDir, "bin")
-    val libDir: File = File(usrDir, "lib")
-    val shareDir: File = File(usrDir, "share/qemu")
+    val deviceAbis: List<String> = abis
+    /** "x86_64", "arm64", or null when this device has no supported 64-bit CPU. */
+    val abi: String? = selectAbi(abis)
+    val runtimeAsset: String? = abi?.let { "qemu-runtime-$it.zip" }
+    val qemuDir: File = File(filesDir, "qemu-${abi ?: "unsupported"}")
+    val binDir: File = File(qemuDir, "bin")
+    val libDir: File = File(qemuDir, "lib")
+    val shareDir: File = File(qemuDir, "share/qemu")
     val systemBinary: File = File(binDir, "qemu-system-x86_64")
     val imgBinary: File = File(binDir, "qemu-img")
     private val marker: File = File(qemuDir, ".ready")
 
-    fun isReady(): Boolean = marker.isFile && systemBinary.isFile && imgBinary.isFile
+    fun unsupportedMessage(): String =
+        "GoldenGateVM needs a 64-bit ARM (arm64-v8a) or x86_64 device. This device reports: " +
+            deviceAbis.joinToString(", ").ifEmpty { "unknown" } + "."
 
-    /** Unpack the bundled QEMU runtime (about 80 MB) and make the binaries executable. */
+    fun isReady(): Boolean = abi != null && marker.isFile &&
+        elfAbi(systemBinary) == abi && elfAbi(imgBinary) == abi
+
+    /** Unpack the bundled QEMU runtime for this device (about 80 MB) and make the binaries executable. */
     @Synchronized
     fun ensureExtracted(onProgress: (Float) -> Unit = {}) {
+        val abi = abi ?: throw IllegalStateException(unsupportedMessage())
         if (isReady()) {
             onProgress(1f)
             return
         }
+        removeOldRuntimes(abi)
         if (qemuDir.exists()) qemuDir.deleteRecursively()
         qemuDir.mkdirs()
-        var count = 0
-        context.assets.open("qemu-runtime.zip").use { raw ->
-            ZipInputStream(BufferedInputStream(raw, 1 shl 16)).use { zip ->
+        val asset = runtimeAsset!!
+        val total = runCatching { context.assets.openFd(asset).length }.getOrDefault(0L)
+        var read = 0L
+        val counter = object : FilterInputStream(BufferedInputStream(context.assets.open(asset), 1 shl 16)) {
+            override fun read(): Int {
+                val r = super.read()
+                if (r >= 0) read++
+                return r
+            }
+
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                val r = super.read(b, off, len)
+                if (r > 0) read += r
+                return r
+            }
+        }
+        counter.use { input ->
+            ZipInputStream(input).use { zip ->
                 var entry = zip.nextEntry
                 while (entry != null) {
-                    val out = File(filesDir, entry.name)
+                    val out = File(qemuDir, entry.name)
+                    if (entry.name.contains("..") ||
+                        !out.canonicalPath.startsWith(qemuDir.canonicalPath + File.separator)
+                    ) {
+                        throw IllegalStateException("Invalid entry in the emulator engine: ${entry.name}")
+                    }
                     if (entry.isDirectory) {
                         out.mkdirs()
                     } else {
                         out.parentFile?.mkdirs()
                         out.outputStream().use { zip.copyTo(it, 1 shl 16) }
-                        if (entry.name.startsWith("qemu/usr/bin/") || entry.name.startsWith("qemu/usr/lib/")) {
+                        if (entry.name.startsWith("bin/") || entry.name.startsWith("lib/")) {
                             out.setExecutable(true, false)
                         }
                     }
-                    count++
-                    onProgress((count / 140f).coerceIn(0f, 0.99f))
+                    if (total > 0) onProgress((read.toFloat() / total).coerceIn(0f, 0.99f))
                     entry = zip.nextEntry
                 }
             }
         }
-        if (!systemBinary.isFile) throw IllegalStateException("The emulator engine could not be unpacked")
-        marker.writeText("1")
+        if (!systemBinary.isFile || !imgBinary.isFile) {
+            throw IllegalStateException("The emulator engine could not be unpacked")
+        }
+        if (elfAbi(systemBinary) != abi || elfAbi(imgBinary) != abi) {
+            qemuDir.deleteRecursively()
+            throw IllegalStateException("The bundled emulator engine does not match this device CPU ($abi).")
+        }
+        marker.writeText(abi)
         onProgress(1f)
+    }
+
+    /** Remove engines unpacked by older app versions or for another CPU type. */
+    private fun removeOldRuntimes(keepAbi: String) {
+        for (name in listOf("qemu", "qemu-x86_64", "qemu-arm64", "qemu-unsupported")) {
+            if (name == "qemu-$keepAbi") continue
+            val dir = File(filesDir, name)
+            if (dir.exists()) runCatching { dir.deleteRecursively() }
+        }
     }
 
     /** Run qemu-img with the given arguments. */
     fun qemuImg(vararg args: String): String {
+        if (abi == null) throw IllegalStateException(unsupportedMessage())
         val cmd = ArrayList<String>()
         cmd += imgBinary.absolutePath
         cmd += args
-        val pb = ProcessBuilder(cmd).directory(usrDir).redirectErrorStream(true)
+        val pb = ProcessBuilder(cmd).directory(qemuDir).redirectErrorStream(true)
         pb.environment()["HOME"] = filesDir.absolutePath
         val p = pb.start()
         val text = p.inputStream.bufferedReader().use { it.readText() }
@@ -147,11 +203,12 @@ class QemuRuntime(private val context: Context) {
     }
 
     fun startVm(cfg: VmConfig, vmDir: File, diskPath: String): RunningVm {
+        if (abi == null) throw IllegalStateException(unsupportedMessage())
         val display = freeDisplay()
         val args = buildArgs(cfg, vmDir, diskPath, display)
         val errLog = File(vmDir, "qemu-stderr.log")
         val pb = ProcessBuilder(args)
-        pb.directory(usrDir)
+        pb.directory(qemuDir)
         pb.redirectErrorStream(true)
         pb.redirectOutput(ProcessBuilder.Redirect.to(errLog))
         pb.environment()["HOME"] = vmDir.absolutePath
@@ -161,6 +218,44 @@ class QemuRuntime(private val context: Context) {
     }
 
     companion object {
+        /** Pick the runtime that matches the device CPU. `abis` is in preference order. */
+        fun selectAbi(abis: List<String>): String? {
+            for (a in abis) {
+                when (a) {
+                    "x86_64" -> return "x86_64"
+                    "arm64-v8a" -> return "arm64"
+                }
+            }
+            return null
+        }
+
+        /** Read the ABI token ("x86_64" or "arm64") from a 64-bit ELF file header, or null. */
+        fun elfAbi(file: File): String? = runCatching {
+            if (!file.isFile) return null
+            val h = ByteArray(20)
+            val n = file.inputStream().use { it.read(h) }
+            if (n < 20) null else elfAbiOf(h)
+        }.getOrNull()
+
+        fun elfAbiOf(h: ByteArray): String? {
+            if (h.size < 20) return null
+            if (h[0] != 0x7f.toByte() || h[1] != 'E'.code.toByte() ||
+                h[2] != 'L'.code.toByte() || h[3] != 'F'.code.toByte()
+            ) return null
+            if (h[4].toInt() != 2) return null // ELFCLASS64
+            val data = h[5].toInt() and 0xff
+            val machine = when (data) {
+                1 -> (h[18].toInt() and 0xff) or ((h[19].toInt() and 0xff) shl 8)
+                2 -> ((h[18].toInt() and 0xff) shl 8) or (h[19].toInt() and 0xff)
+                else -> return null
+            }
+            return when (machine) {
+                0x3E -> "x86_64"
+                0xB7 -> "arm64"
+                else -> null
+            }
+        }
+
         fun diskFormat(path: String): String {
             val p = path.lowercase()
             return when {

@@ -293,7 +293,7 @@ jobs:
 
             **Virtual machine:** download `GoldenGateDesktop-x86_64.iso` below and boot it in QEMU, VirtualBox, VMware or Hyper-V (4 GB RAM, 4 CPUs, x86-64, BIOS or UEFI). It starts directly into Golden Gate Desktop. See `docs/VM_ISO.md` in the repository for VM settings and tips.
 
-            **VM app:** download `GoldenGateVM.apk` below to run x86/x86_64 operating systems (Windows, Linux, BSD, DOS, and `GoldenGateDesktop-x86_64.iso` itself) inside a virtual machine on an Android device. It bundles the QEMU emulator and works without root. See `docs/VM_APP.md` in the repository for usage, automation intents and limitations.
+            **VM app:** download `GoldenGateVM.apk` below to run x86/x86_64 operating systems (Windows, Linux, BSD, DOS, and `GoldenGateDesktop-x86_64.iso` itself) inside a virtual machine on an Android device. It bundles the QEMU emulator for 64-bit ARM phones/tablets and x86_64 devices and works without root. See `docs/VM_APP.md` in the repository for usage, automation intents and limitations.
 
             Verify all files with `SHA256SUMS.txt`.
           files: |

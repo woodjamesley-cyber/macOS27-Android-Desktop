@@ -58,6 +58,47 @@ class QemuArgsTest {
     }
 }
 
+class QemuAbiTest {
+    @Test fun selectAbiPicksSupportedCpuInPreferenceOrder() {
+        assertEquals("arm64", QemuRuntime.selectAbi(listOf("arm64-v8a", "armeabi-v7a", "armeabi")))
+        assertEquals("x86_64", QemuRuntime.selectAbi(listOf("x86_64", "x86")))
+        assertEquals("arm64", QemuRuntime.selectAbi(listOf("arm64-v8a", "x86_64")))
+        assertEquals("x86_64", QemuRuntime.selectAbi(listOf("x86_64", "arm64-v8a")))
+    }
+
+    @Test fun selectAbiRejects32BitAndUnknownDevices() {
+        assertNull(QemuRuntime.selectAbi(listOf("armeabi-v7a", "armeabi")))
+        assertNull(QemuRuntime.selectAbi(listOf("x86")))
+        assertNull(QemuRuntime.selectAbi(listOf("riscv64")))
+        assertNull(QemuRuntime.selectAbi(emptyList()))
+    }
+
+    private fun elfHeader(machineLow: Int, machineHigh: Int, cls: Int = 2, data: Int = 1): ByteArray {
+        val h = ByteArray(20)
+        h[0] = 0x7f
+        h[1] = 'E'.code.toByte()
+        h[2] = 'L'.code.toByte()
+        h[3] = 'F'.code.toByte()
+        h[4] = cls.toByte()
+        h[5] = data.toByte()
+        h[18] = machineLow.toByte()
+        h[19] = machineHigh.toByte()
+        return h
+    }
+
+    @Test fun elfHeaderIdentifies64BitArmAndX86() {
+        assertEquals("x86_64", QemuRuntime.elfAbiOf(elfHeader(0x3E, 0x00)))
+        assertEquals("arm64", QemuRuntime.elfAbiOf(elfHeader(0xB7, 0x00)))
+        assertEquals("arm64", QemuRuntime.elfAbiOf(elfHeader(0x00, 0xB7, data = 2)))
+        assertNull(QemuRuntime.elfAbiOf(elfHeader(0x28, 0x00))) // 32-bit ARM
+        assertNull(QemuRuntime.elfAbiOf(elfHeader(0x03, 0x00))) // 32-bit x86
+        assertNull(QemuRuntime.elfAbiOf(elfHeader(0xB7, 0x00, cls = 1))) // 32-bit ELF class
+        assertNull(QemuRuntime.elfAbiOf(ByteArray(10)))
+        val bad = elfHeader(0x3E, 0x00); bad[0] = 0
+        assertNull(QemuRuntime.elfAbiOf(bad))
+    }
+}
+
 class VmConfigTest {
     @Test fun jsonRoundTripKeepsAllFields() {
         val cfg = VmConfig(

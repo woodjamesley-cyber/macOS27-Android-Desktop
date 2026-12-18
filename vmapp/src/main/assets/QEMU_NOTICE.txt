@@ -5,10 +5,15 @@ QEMU is free software, distributed under the GNU General Public License,
 version 2 (GPL-2.0). Source code: https://www.qemu.org/
 
 The bundled binaries (qemu-system-x86_64, qemu-img and shared libraries) are
-taken from the Termux x86_64 packages (qemu-system-x86-64-headless, qemu-utils
-and their dependencies): https://github.com/termux/termux-packages
+taken from the Termux packages qemu-system-x86-64-headless, qemu-utils and
+their dependencies for two host architectures:
+  * assets/qemu-runtime-x86_64.zip - Termux x86_64 packages (x86_64 devices)
+  * assets/qemu-runtime-arm64.zip  - Termux aarch64 packages (64-bit ARM devices)
+https://github.com/termux/termux-packages
 The script that downloads and repackages them is scripts/fetch-qemu-runtime.py
-in this repository.
+in this repository. The binaries are repackaged unmodified except for the
+ELF RPATH entries (set with patchelf so the libraries are found next to the
+binaries).
 
 The EDK2 firmware files are covered by the licenses in
 share/qemu/edk2-licenses.txt (BSD-2-Clause-Patent and others).

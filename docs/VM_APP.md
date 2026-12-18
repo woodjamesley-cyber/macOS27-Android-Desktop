@@ -1,8 +1,8 @@
 # Golden Gate VM — run any x86/x86_64 operating system on Android
 
 `GoldenGateVM.apk` is an Android app that contains a complete PC virtual machine. It bundles the
-QEMU emulator (x86_64) and runs it inside the app's private folder, so it works on a normal,
-non-rooted Android device.
+QEMU emulator for 64-bit ARM (ARM64) and x86_64 devices and runs it inside the app's private
+folder, so it works on a normal, non-rooted Android device, including Android 16.
 
 You can boot:
 
@@ -12,14 +12,17 @@ You can boot:
   virtual machine inside your Android device.
 
 The app is original code (MIT). The emulator engine is QEMU 11 (GPL-2.0), built from the Termux
-x86_64 packages and bundled as `assets/qemu-runtime.zip` (about 27 MB compressed, about 80 MB
-unpacked on first start).
+x86_64 and aarch64 packages and bundled as `assets/qemu-runtime-x86_64.zip` and
+`assets/qemu-runtime-arm64.zip` (about 27 MB each compressed). On first start the app unpacks
+only the engine that matches the device CPU (about 80 MB). The engine binaries and libraries
+are 16 KB page aligned, so they also run on Android 16 devices with 16 KB memory pages.
 
 ## Requirements
 
-* Android 8.0 (API 26) or newer, on an ARM64 or x86_64 device. The app targets Android 9
-  (API 28) on purpose: Android 10+ only lets apps that target API 28 or lower execute binaries
-  from their private folder, which is how QEMU is started without root.
+* Android 8.0 (API 26) or newer, on a 64-bit ARM (`arm64-v8a`) or `x86_64` device. 32-bit
+  devices are not supported. The app targets Android 9 (API 28) on purpose: Android 10–16 only
+  lets apps that target API 28 or lower execute binaries from their private folder, which is
+  how QEMU is started without root.
 * Free storage: about 80 MB for the engine, plus the size of your OS files and disks.
 * RAM: 1 GB or more free for the guest (2 GB recommended for desktop systems). The app requests a
   large heap and runs QEMU as a separate process.
@@ -104,11 +107,15 @@ The activity is `singleTop`: a new intent sent to the running app switches to th
 
 ## How it works
 
-* **Engine** — `scripts/fetch-qemu-runtime.py` downloads the Termux x86_64 packages
-  `qemu-system-x86-64-headless` and `qemu-utils`, resolves their library dependencies, patches
-  the ELF RPATHs with `patchelf` so the binaries are relocatable, and writes
-  `vmapp/src/main/assets/qemu-runtime.zip`. The app unpacks it to `files/qemu/` on first start
-  and executes `files/qemu/usr/bin/qemu-system-x86_64` directly (no root, no proot).
+* **Engine** — `scripts/fetch-qemu-runtime.py` downloads the Termux packages
+  `qemu-system-x86-64-headless` and `qemu-utils` for x86_64 and aarch64, resolves their library
+  dependencies, patches the ELF RPATHs with `patchelf` so the binaries are relocatable, checks
+  the ELF machine type and 16 KB page alignment, and writes
+  `vmapp/src/main/assets/qemu-runtime-x86_64.zip` and
+  `vmapp/src/main/assets/qemu-runtime-arm64.zip`. On first start the app picks the engine for
+  the device CPU (`arm64-v8a` or `x86_64`), unpacks it to `files/qemu-arm64/` or
+  `files/qemu-x86_64/`, and executes `bin/qemu-system-x86_64` directly (no root, no proot).
+  Before starting QEMU the app checks that the unpacked binary really matches the device CPU.
 * **QEMU command line** — `-machine q35|pc -m RAM -smp N -accel tcg,thread=multi -cpu max
   -vga std -display vnc=127.0.0.1:<port> -device usb-ehci -device usb-tablet -device usb-kbd
   -rtc base=localtime -boot order=… [-cdrom ISO] [-drive file=DISK,format=…,if=ide,index=0]
@@ -139,21 +146,29 @@ The activity is `singleTop`: a new intent sent to the running app switches to th
 * **No audio, USB passthrough, shared folders, clipboard sharing or snapshots.** Input is a USB
   tablet + USB keyboard; storage is IDE + CD-ROM; network is user-mode NAT (the guest can reach
   the internet, but the device cannot connect to the guest).
-* **Android 10+ and exec restrictions.** The app targets API 28 so that executing QEMU from its
-  private folder stays allowed on Android 10–15. Some device vendors with stricter SELinux
-  policies may still block it; if QEMU cannot start, the app shows the error text from QEMU.
+* **Android 10–16 and exec restrictions.** The app targets API 28 so that executing QEMU from
+  its private folder stays allowed on Android 10–16. Some device vendors with stricter SELinux
+  policies may still block it; if QEMU cannot start, the app shows QEMU's error text plus a hint
+  when the CPU type or page size is the problem. On a 32-bit device the app shows a clear
+  message instead of starting a VM.
 * **Tested configuration.** Verified on Android 9 (x86_64) inside the GoldenGateDesktop ISO VM:
   the app unpacked the engine, started QEMU, displayed the guest over VNC, and booted
   `GoldenGateDesktop-x86_64.iso` to the Android boot logo. A CI smoke test on an Android 9
-  x86_64 emulator checks that the APK installs and QEMU starts. Other OS files (Windows, Linux
-  distributions, BSD, DOS) and ARM phones were **not** booted in this environment; they use the
-  same QEMU command line and should work, but treat that as untested.
-* **First start** unpacks about 80 MB, which takes a few seconds; the APK itself is about 35 MB.
+  x86_64 emulator checks that the APK installs and QEMU starts. The ARM64 engine is built from
+  the Termux aarch64 packages by the same script and checked for ELF type and 16 KB alignment
+  at build time. As a smoke test, the unpacked ARM64 `qemu-system-x86_64` and `qemu-img` were
+  started on Linux with `qemu-aarch64` user-mode emulation and Android 9 ARM64 system libraries:
+  `--version` worked, and a VM with a VNC display started and accepted a connection. The ARM64
+  engine was **not** run on a physical ARM phone or a full Android 16 ARM64 system in CI. Other OS files (Windows,
+  Linux distributions, BSD, DOS) were **not** booted in this environment; they use the same QEMU
+  command line and should work, but treat that as untested.
+* **First start** unpacks about 80 MB, which takes a few seconds; the APK itself is about 60 MB
+  because it contains engines for both ARM64 and x86_64 devices.
 
 ## License and source
 
 * The app code in `vmapp/` is MIT (see `LICENSE`).
-* The bundled engine is **QEMU** (GPL-2.0) from the Termux packages
+* The bundled engine is **QEMU** (GPL-2.0) from the Termux packages for x86_64 and aarch64
   (`qemu-system-x86-64-headless`, `qemu-utils` and their dependencies). QEMU source:
   <https://www.qemu.org/> and <https://github.com/termux/termux-packages>. The exact packages
   and the script that builds the runtime are in `scripts/fetch-qemu-runtime.py`; the runtime

@@ -74,14 +74,19 @@ platform blocks direct control, the app uses the closest legitimate alternative.
   user-mode NAT network (e1000) and no audio, USB passthrough, shared folders or clipboard.
 * **Windows 11** needs TPM 2.0 and Secure Boot, which this virtual machine does not provide; use
   a bypass ISO or Windows 10/Linux. UEFI uses EDK2 without Secure Boot.
-* **Android 10+ exec rules.** The app targets API 28 so QEMU can run from its private folder on
-  Android 10–15; some vendor ROMs with stricter SELinux policies may still block it (the app
-  shows QEMU's error text).
+* **Android 10–16 exec rules.** The app targets API 28 so QEMU can run from its private folder on
+  Android 10–16; some vendor ROMs with stricter SELinux policies may still block it (the app
+  shows QEMU's error text). Only 64-bit ARM and x86_64 devices are supported; 32-bit devices get
+  a clear message. The engine binaries are 16 KB page aligned for Android 16 devices with 16 KB
+  memory pages.
 * **Tested:** Android 9 x86_64 (inside the GoldenGateDesktop ISO VM): engine unpack, QEMU start,
   VNC display, and booting `GoldenGateDesktop-x86_64.iso` to the Android boot logo. CI runs a
-  smoke test on an Android 9 x86_64 emulator (install, QEMU starts, no crash). Windows, Linux
-  distributions, BSD and DOS images were not booted in this environment; they use the same QEMU
-  command line but are untested.
+  smoke test on an Android 9 x86_64 emulator (install, QEMU starts, no crash). The ARM64 engine
+  is built from the Termux aarch64 packages, checked for ELF type and 16 KB alignment at build
+  time, and smoke-tested under `qemu-aarch64` user-mode emulation with Android 9 ARM64 system
+  libraries (QEMU starts and opens a VNC display), but it was not run on an ARM phone in CI.
+  Windows, Linux distributions, BSD and DOS images were not booted in this environment; they
+  use the same QEMU command line but are untested.
 * **License:** the app is MIT; the bundled QEMU engine is GPL-2.0 (Termux packages). See
   [VM_APP.md](VM_APP.md#license-and-source).
 

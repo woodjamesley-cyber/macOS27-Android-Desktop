@@ -211,7 +211,12 @@ fun VmScreen(runtime: QemuRuntime, config: VmConfig, onBack: () -> Unit) {
                 if (!connected && errorText == null) {
                     status = "VM stopped (exit $code)"
                     if (elapsed < 120 || log.contains("Error", ignoreCase = true) || log.contains("failed", ignoreCase = true)) {
-                        errorText = "QEMU exited with code $code.\n\n" + log.takeLast(1500)
+                        // When exec() fails (wrong CPU type or page size), Android's execvp() retries
+                        // the ELF file through the shell, which then prints "ELF" and "syntax error".
+                        val hint = if (log.contains("ELF") && log.contains("syntax error")) {
+                            "The emulator binary cannot run on this device (CPU type or page size).\n\n"
+                        } else ""
+                        errorText = "QEMU exited with code $code.\n\n$hint" + log.takeLast(1500)
                     }
                 }
                 detail = log.lines().lastOrNull { it.isNotBlank() }?.take(140) ?: ""

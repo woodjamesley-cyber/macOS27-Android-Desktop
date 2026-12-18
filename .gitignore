@@ -10,4 +10,4 @@ captures/
 *.keystore
 signing/
 /out/
-vmapp/src/main/assets/qemu-runtime.zip
+vmapp/src/main/assets/qemu-runtime*.zip
