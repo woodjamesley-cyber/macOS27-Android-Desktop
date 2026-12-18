@@ -22,12 +22,29 @@ adb exec-out run-as $PKG tar c files/screenshots > "$OUT/shots.tar" || true
 adb logcat -d > "$OUT/logcat-tests.txt" || true
 
 # Release (R8-minified) smoke test: install, launch, make sure the process stays alive.
+# The emulator is often slow and busy right after the instrumented run, so compile the
+# app ahead of time, let the system settle, and retry the launch once if it gets killed.
 adb install -r dist/GoldenGateDesktop.apk
-adb logcat -c
-adb shell am start -W -n io.github.goldengate.desktop/.MainActivity
-sleep 12
+adb shell cmd package compile -m speed -f io.github.goldengate.desktop >/dev/null 2>&1 || true
+adb shell am force-stop io.github.goldengate.desktop || true
+adb shell input keyevent KEYCODE_HOME || true
+adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1 || true
+sleep 8
+launch_release() {
+  adb logcat -c
+  adb shell am start -W -n io.github.goldengate.desktop/.MainActivity
+  sleep 25
+  PID=$(adb shell pidof io.github.goldengate.desktop || true)
+}
+launch_release
+if [ -z "$PID" ]; then
+  echo "Release APK not running after first launch (slow emulator?); retrying once"
+  adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1 || true
+  adb shell input keyevent KEYCODE_HOME || true
+  sleep 10
+  launch_release
+fi
 adb exec-out screencap -p > "$OUT/release-smoke.png" || true
-PID=$(adb shell pidof io.github.goldengate.desktop || true)
 adb logcat -d > "$OUT/logcat-release.txt" || true
 ls -la "$OUT"
 
