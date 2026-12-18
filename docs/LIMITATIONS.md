@@ -64,6 +64,27 @@ platform blocks direct control, the app uses the closest legitimate alternative.
   automatically: UEFI boot (the boot record is present), VirtualBox, VMware, Hyper-V, software
   emulation (TCG), persistent install.
 
+## Virtual machine app (GoldenGateVM.apk)
+
+* **Software emulation only (QEMU TCG).** Android apps cannot use KVM, so the guest CPU is
+  translated in software. Desktop systems boot in minutes and run slowly; 2 vCPUs is a good
+  default.
+* **x86/x86_64 guests only.** ARM, ARM64, RISC-V and PowerPC OS files are not supported. The
+  guest has a standard VGA card (no 3D acceleration), IDE disk + CD-ROM, USB tablet/keyboard,
+  user-mode NAT network (e1000) and no audio, USB passthrough, shared folders or clipboard.
+* **Windows 11** needs TPM 2.0 and Secure Boot, which this virtual machine does not provide; use
+  a bypass ISO or Windows 10/Linux. UEFI uses EDK2 without Secure Boot.
+* **Android 10+ exec rules.** The app targets API 28 so QEMU can run from its private folder on
+  Android 10–15; some vendor ROMs with stricter SELinux policies may still block it (the app
+  shows QEMU's error text).
+* **Tested:** Android 9 x86_64 (inside the GoldenGateDesktop ISO VM): engine unpack, QEMU start,
+  VNC display, and booting `GoldenGateDesktop-x86_64.iso` to the Android boot logo. CI runs a
+  smoke test on an Android 9 x86_64 emulator (install, QEMU starts, no crash). Windows, Linux
+  distributions, BSD and DOS images were not booted in this environment; they use the same QEMU
+  command line but are untested.
+* **License:** the app is MIT; the bundled QEMU engine is GPL-2.0 (Termux packages). See
+  [VM_APP.md](VM_APP.md#license-and-source).
+
 ## Testing coverage
 
 * 30 JVM unit tests cover the window manager, notification center, calculator engine and state

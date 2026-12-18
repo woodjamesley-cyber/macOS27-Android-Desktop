@@ -10,7 +10,7 @@ GPU-accelerated glass (live blur, vibrancy and an AGSL refraction shader).
 > Liquid Glass are trademarks of Apple Inc. This app contains no Apple code, icons, wallpapers,
 > fonts, or sounds — everything is original and drawn or synthesized in code.
 
-**[Download the latest APK](https://github.com/woodjamesley-cyber/macOS27-Android-Desktop/releases/latest/download/GoldenGateDesktop.apk)** · **[Download the bootable VM ISO](https://github.com/woodjamesley-cyber/macOS27-Android-Desktop/releases/latest/download/GoldenGateDesktop-x86_64.iso)** · [All releases](https://github.com/woodjamesley-cyber/macOS27-Android-Desktop/releases) · [CI builds](https://github.com/woodjamesley-cyber/macOS27-Android-Desktop/actions)
+**[Download the latest APK](https://github.com/woodjamesley-cyber/macOS27-Android-Desktop/releases/latest/download/GoldenGateDesktop.apk)** · **[Download the bootable VM ISO](https://github.com/woodjamesley-cyber/macOS27-Android-Desktop/releases/latest/download/GoldenGateDesktop-x86_64.iso)** · **[Download the VM app (run any x86/x86_64 OS on Android)](https://github.com/woodjamesley-cyber/macOS27-Android-Desktop/releases/latest/download/GoldenGateVM.apk)** · [All releases](https://github.com/woodjamesley-cyber/macOS27-Android-Desktop/releases) · [CI builds](https://github.com/woodjamesley-cyber/macOS27-Android-Desktop/actions)
 
 ## Screenshots
 
@@ -51,6 +51,22 @@ Gate Desktop — no Android install and no setup wizard. It is built from Androi
   ISO to the optical drive, and start it.
 
 Full settings, ADB access, persistent install and limitations: [docs/VM_ISO.md](docs/VM_ISO.md).
+
+## Run any x86/x86_64 OS on Android (VM app)
+
+`GoldenGateVM.apk` is a separate Android app that contains a complete PC virtual machine. It
+bundles the QEMU emulator (x86_64, from the Termux packages) and runs it without root, so you can
+boot **Windows, Linux, BSD, DOS, Android-x86** and other x86/x86_64 OS files — including
+`GoldenGateDesktop-x86_64.iso` itself — on an Android phone or tablet.
+
+* Create a machine in the app: pick an ISO or disk image, choose memory, CPUs, BIOS or UEFI,
+  disk and network, then press **Save & Start**.
+* The guest screen is shown over QEMU's built-in VNC server; touch, trackpad, soft keyboard,
+  hardware keys and an on-screen special-key row (Ctrl, Alt, F1–F12, arrows, …) are supported.
+* Automation: `adb shell am start -n io.github.goldengate.vm/io.github.goldengate.vm.MainActivity
+  --es iso_path /sdcard/Download/GoldenGateDesktop-x86_64.iso --ei ram_mb 1536 --ei cpus 2`.
+
+Requirements, controls, intent extras, limitations and license notes: [docs/VM_APP.md](docs/VM_APP.md).
 
 ## Features
 
@@ -140,6 +156,7 @@ a key stored only in GitHub Actions secrets.
 ## Documentation
 
 * [Virtual machine ISO guide](docs/VM_ISO.md)
+* [VM app guide — run any x86/x86_64 OS on Android](docs/VM_APP.md)
 * [Design spec — verified vs. approximated](docs/DESIGN_SPEC.md)
 * [Architecture](docs/ARCHITECTURE.md)
 * [Limitations](docs/LIMITATIONS.md)
@@ -150,9 +167,11 @@ Every push to `main` runs [`.github/workflows/android.yml`](.github/workflows/an
 + Android SDK setup, unit tests, release APK build (uploaded as an artifact), instrumented UI tests
 on tablet and phone emulators (screenshots uploaded as artifacts), a launch smoke test of the
 minified release APK, a bootable ISO build (`scripts/build-iso.sh`) and a headless QEMU boot test
-of that ISO (`scripts/verify-vm.sh`, screenshots uploaded as artifacts), and — only if all of that
-passes — a versioned GitHub Release with the APK, the ISO and `SHA256SUMS.txt`.
+of that ISO (`scripts/verify-vm.sh`, screenshots uploaded as artifacts), a smoke test of the VM
+app on an Android 9 x86_64 emulator (`scripts/verify-vmapp.sh`), and — only if all of that
+passes — a versioned GitHub Release with the APK, the VM app APK, the ISO and `SHA256SUMS.txt`.
 
 ## License
 
 MIT — see [LICENSE](LICENSE). Inter font: SIL Open Font License 1.1 ([third_party_licenses](third_party_licenses)).
+The VM app bundles the QEMU emulator (GPL-2.0, built from Termux packages); see [docs/VM_APP.md](docs/VM_APP.md#license-and-source).

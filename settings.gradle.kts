@@ -14,3 +14,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "macOS27-Android-Desktop"
 include(":app")
+include(":vmapp")

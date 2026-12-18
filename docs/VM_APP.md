@@ -1,0 +1,162 @@
+# Golden Gate VM — run any x86/x86_64 operating system on Android
+
+`GoldenGateVM.apk` is an Android app that contains a complete PC virtual machine. It bundles the
+QEMU emulator (x86_64) and runs it inside the app's private folder, so it works on a normal,
+non-rooted Android device.
+
+You can boot:
+
+* **Windows** (Windows 7, 8, 10, 11 — see the notes below), **Linux** (Ubuntu, Debian, Fedora,
+  Alpine, Tiny Core, …), **BSD**, **DOS**, **Android-x86**, and other x86/x86_64 systems;
+* the project's own **`GoldenGateDesktop-x86_64.iso`** — Golden Gate Desktop running inside a
+  virtual machine inside your Android device.
+
+The app is original code (MIT). The emulator engine is QEMU 11 (GPL-2.0), built from the Termux
+x86_64 packages and bundled as `assets/qemu-runtime.zip` (about 27 MB compressed, about 80 MB
+unpacked on first start).
+
+## Requirements
+
+* Android 8.0 (API 26) or newer, on an ARM64 or x86_64 device. The app targets Android 9
+  (API 28) on purpose: Android 10+ only lets apps that target API 28 or lower execute binaries
+  from their private folder, which is how QEMU is started without root.
+* Free storage: about 80 MB for the engine, plus the size of your OS files and disks.
+* RAM: 1 GB or more free for the guest (2 GB recommended for desktop systems). The app requests a
+  large heap and runs QEMU as a separate process.
+* An **x86 or x86_64** OS file: an ISO, a raw disk image (`.img`), or a qcow2/vmdk/vdi/vhdx disk.
+  ARM images (Raspberry Pi, Apple Silicon, ARM Windows) are **not** supported — the virtual PC is
+  an x86 PC.
+
+## Install
+
+Download `GoldenGateVM.apk` from the [latest release](https://github.com/woodjamesley-cyber/macOS27-Android-Desktop/releases/latest)
+and open it (allow "Install unknown apps" when asked), or run `adb install GoldenGateVM.apk`.
+
+## Quick start
+
+1. Open **Golden Gate VM**. On first start it unpacks the QEMU engine (a few seconds).
+2. Tap **+ New virtual machine**.
+3. **OS file**: tap **Browse files** to pick an ISO/image from the device, or **Copy from device…**
+   to copy a file from Android's file picker into the app's private folder (useful for large
+   files or SD cards).
+4. **Hard disk**: choose *No disk (live)* to run from the CD only, *New disk (qcow2)* to create a
+   grow-on-demand virtual disk (needed to install Windows/Linux), or *Use existing image* to
+   attach an existing disk.
+5. **Hardware**: memory (256–4096 MB), CPUs (1–8), machine type (`q35` for modern systems, `pc`
+   i440fx for old systems like Windows XP/98/DOS), firmware (**BIOS** SeaBIOS or **UEFI** EDK2),
+   network (user-mode NAT with an Intel e1000 card) and boot order.
+6. Tap **Save & Start ▶**.
+
+To run Golden Gate Desktop itself: copy `GoldenGateDesktop-x86_64.iso` to the device, create a
+machine with **1536–2048 MB** RAM, **2** CPUs, BIOS, and start it. The first boot in software
+emulation takes several minutes.
+
+## Using the virtual machine
+
+The VM screen has three parts:
+
+* **Top bar** — back button, VM name, status (green dot + resolution when the display is
+  connected, or the error text if QEMU stopped), and a running timer.
+* **Display** — the guest screen, scaled to fit. Touch and mouse input are sent to the guest.
+* **Bottom bar** — `⌨ Keyboard`, `Keys`, `Touch`/`Trackpad`, `⟳ Restart`, `■ Stop`.
+
+**Touch mode** (default): tap = left click, drag = left-button drag, two-finger tap = right
+click, two-finger drag = scroll wheel.
+
+**Trackpad mode**: dragging moves a relative pointer, tap = left click, two-finger tap = right
+click, two-finger drag = scroll wheel.
+
+**Keyboard**: tap `⌨ Keyboard` to open the Android soft keyboard; typed characters are sent to
+the guest as key presses. Hardware keyboards work too (letters, arrows, Tab, Esc, F-keys,
+Ctrl/Alt/Shift/Win). Tap `Keys` for an on-screen row of special keys: Esc, Tab, Ctrl, Alt, Win,
+arrows, Home/End, PgUp/PgDn, Del, Enter and F1–F12. Ctrl/Alt are sticky for the next key.
+
+**Restart** stops and starts the VM again. **Stop** (or the back button) ends QEMU; virtual disks
+stay saved in the app folder.
+
+## Automation (adb / other apps)
+
+`MainActivity` accepts intent extras, so you can create and start a VM from `adb` or another app:
+
+```bash
+adb shell am start -n io.github.goldengate.vm/io.github.goldengate.vm.MainActivity \
+  --es iso_path /sdcard/Download/GoldenGateDesktop-x86_64.iso \
+  --es vm_name "Golden Gate Desktop" \
+  --ei ram_mb 1536 --ei cpus 2 --ez auto_start true
+```
+
+| Extra | Type | Meaning |
+|---|---|---|
+| `iso_path` | string | OS file: ISO or bootable image (optional if a disk has an OS) |
+| `vm_name` | string | Display name; also builds the VM id (`auto-<slug>`) |
+| `vm_id` | string | Reuse an existing VM id (updates its settings) |
+| `ram_mb` | int | Memory in MB (128–8192, default 1024) |
+| `cpus` | int | CPU cores (1–8, default 2) |
+| `machine` | string | `q35` (default) or `pc` |
+| `firmware` | string | `bios` (default) or `uefi` |
+| `network` | bool | `true` (default) = user-mode NAT + e1000, `false` = no network |
+| `boot` | string | `auto` (default), `cd`, `disk` |
+| `disk_gb` | int | Create a qcow2 disk of this size (GB) if it does not exist; `0` = no disk |
+| `extra_args` | string | Extra QEMU arguments, split like a shell command line |
+| `auto_start` | bool | `true` (default) starts the VM; `false` opens the editor |
+
+The activity is `singleTop`: a new intent sent to the running app switches to that VM/editor.
+
+## How it works
+
+* **Engine** — `scripts/fetch-qemu-runtime.py` downloads the Termux x86_64 packages
+  `qemu-system-x86-64-headless` and `qemu-utils`, resolves their library dependencies, patches
+  the ELF RPATHs with `patchelf` so the binaries are relocatable, and writes
+  `vmapp/src/main/assets/qemu-runtime.zip`. The app unpacks it to `files/qemu/` on first start
+  and executes `files/qemu/usr/bin/qemu-system-x86_64` directly (no root, no proot).
+* **QEMU command line** — `-machine q35|pc -m RAM -smp N -accel tcg,thread=multi -cpu max
+  -vga std -display vnc=127.0.0.1:<port> -device usb-ehci -device usb-tablet -device usb-kbd
+  -rtc base=localtime -boot order=… [-cdrom ISO] [-drive file=DISK,format=…,if=ide,index=0]
+  [-netdev user,id=n1 -device e1000,netdev=n1] [-drive if=pflash … for UEFI] -serial file:…
+  -D qemu.log <extra_args>`.
+* **Display** — QEMU's built-in VNC server listens on `127.0.0.1` only. The app implements an
+  RFB 3.8 client (no auth, Raw encoding, 32-bit RGB) and draws the framebuffer directly in a
+  Compose `Canvas`; touches and keys are sent back over RFB (`PointerEvent`, `KeyEvent`).
+* **Storage** — each VM lives in `files/vms/<id>/` (`config.json`, `disk.qcow2`, `efivars.fd`,
+  `console.log`, `qemu.log`, `qemu-stderr.log`). Files copied with "Copy from device…" go to
+  `files/images/`.
+
+## Limitations (honest list)
+
+* **Software emulation only.** Android apps cannot use KVM, so QEMU runs in TCG mode (pure CPU
+  translation). It is usable for light desktop systems and installation, but it is much slower
+  than a real PC: expect minutes for a desktop OS to boot and a laggy UI. 2 vCPUs is a good
+  default; more vCPUs do not always help on TCG.
+* **x86/x86_64 only.** ARM, ARM64, RISC-V and PowerPC OS files cannot run.
+* **No GPU acceleration.** The guest sees a standard VGA card (`-vga std`); animations are drawn
+  on the CPU. 3D acceleration is not available.
+* **Windows 11** needs a CPU with TPM 2.0 and Secure Boot by default. This virtual machine has
+  neither. Use a Windows 11 ISO with the usual bypass (for example add
+  `-machine q35` plus a `autounattend.xml`, or use a tool such as Rufus to create a bypass ISO),
+  or run Windows 10 / Linux instead. Windows 7/8/10 need 32 GB or more disk space and 2 GB RAM.
+* **UEFI** uses EDK2 (`edk2-x86_64-code.fd` + a per-VM `efivars.fd`). Secure Boot is not
+  enabled. BIOS (SeaBIOS) is the default and works for most systems.
+* **No audio, USB passthrough, shared folders, clipboard sharing or snapshots.** Input is a USB
+  tablet + USB keyboard; storage is IDE + CD-ROM; network is user-mode NAT (the guest can reach
+  the internet, but the device cannot connect to the guest).
+* **Android 10+ and exec restrictions.** The app targets API 28 so that executing QEMU from its
+  private folder stays allowed on Android 10–15. Some device vendors with stricter SELinux
+  policies may still block it; if QEMU cannot start, the app shows the error text from QEMU.
+* **Tested configuration.** Verified on Android 9 (x86_64) inside the GoldenGateDesktop ISO VM:
+  the app unpacked the engine, started QEMU, displayed the guest over VNC, and booted
+  `GoldenGateDesktop-x86_64.iso` to the Android boot logo. A CI smoke test on an Android 9
+  x86_64 emulator checks that the APK installs and QEMU starts. Other OS files (Windows, Linux
+  distributions, BSD, DOS) and ARM phones were **not** booted in this environment; they use the
+  same QEMU command line and should work, but treat that as untested.
+* **First start** unpacks about 80 MB, which takes a few seconds; the APK itself is about 35 MB.
+
+## License and source
+
+* The app code in `vmapp/` is MIT (see `LICENSE`).
+* The bundled engine is **QEMU** (GPL-2.0) from the Termux packages
+  (`qemu-system-x86-64-headless`, `qemu-utils` and their dependencies). QEMU source:
+  <https://www.qemu.org/> and <https://github.com/termux/termux-packages>. The exact packages
+  and the script that builds the runtime are in `scripts/fetch-qemu-runtime.py`; the runtime
+  includes `share/qemu/edk2-licenses.txt` for the EDK2 firmware and the license files of the
+  bundled libraries. Because the app distributes GPL-2.0 binaries, anyone redistributing the APK
+  must comply with the GPL-2.0 (source availability, notices).
