@@ -28,7 +28,10 @@ APP_ID="io.github.goldengate.desktop"
 #    Desktop the only HOME app, so the VM boots straight into it.
 #  - AnalyticsService (org.android_x86.analytics) is Android-x86's usage reporter; it
 #    crashes on every boot in this build and only adds a crash dialog / log noise.
-STOCK_REMOVE_APKS=("/priv-app/Launcher3QuickStep/Launcher3QuickStep.apk" "/priv-app/Taskbar/Taskbar.apk" "/priv-app/AnalyticsService/AnalyticsService.apk")
+#  - Phonesky (Google Play Store) and Velvet (Google app) start in the background and
+#    post heads-up notifications ("Update Google Play services", Play Protect) over the
+#    desktop, which also makes Android reveal its status and navigation bars.
+STOCK_REMOVE_APKS=("/priv-app/Launcher3QuickStep/Launcher3QuickStep.apk" "/priv-app/Taskbar/Taskbar.apk" "/priv-app/AnalyticsService/AnalyticsService.apk" "/priv-app/Phonesky/Phonesky.apk" "/priv-app/Velvet/Velvet.apk")
 PRIV_DIR="/priv-app/GoldenGateDesktop"
 PRIV_APK="$PRIV_DIR/GoldenGateDesktop.apk"
 
@@ -77,7 +80,7 @@ IMG="$WORK/sfs/root/system.img"
 #    - install Golden Gate Desktop as a preinstalled system app
 #    - disable the setup wizard, enable ADB over TCP 5555 (for VM automation/debugging)
 # ---------------------------------------------------------------------------
-log "Removing stock HOME apps (Launcher3QuickStep, Taskbar) and AnalyticsService..."
+log "Removing stock HOME apps (Launcher3QuickStep, Taskbar), AnalyticsService, Play Store and the Google app..."
 for stock in "${STOCK_REMOVE_APKS[@]}"; do
   debugfs -w -R "rm $stock" "$IMG" >/dev/null 2>&1 || die "could not remove $stock"
 done

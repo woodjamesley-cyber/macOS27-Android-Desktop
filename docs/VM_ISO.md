@@ -5,9 +5,9 @@ machine) directly into Golden Gate Desktop. No Android installation, no Google a
 setup wizard are needed.
 
 The ISO is built from [Android-x86 9.0-r2](https://www.android-x86.org/) (Android 9, API 28) with
-Golden Gate Desktop preinstalled as the only Home app. The stock Android launchers and the
-Android-x86 analytics app are removed, the boot menu and splash screen are replaced, and ADB over
-TCP is enabled for debugging.
+Golden Gate Desktop preinstalled as the only Home app. The stock Android launchers, the
+Android-x86 analytics app, the Google Play Store and the Google app are removed, the boot menu and
+splash screen are replaced, and ADB over TCP is enabled for debugging.
 
 * Download: `GoldenGateDesktop-x86_64.iso` from the [latest release](https://github.com/woodjamesley-cyber/macOS27-Android-Desktop/releases/latest) (about 922 MB)
 * Checksum: compare with `SHA256SUMS.txt` on the release page (`sha256sum -c SHA256SUMS.txt`)
@@ -83,8 +83,9 @@ with `-accel whpx -cpu max` for Windows Hypervisor Platform, or `-accel tcg -cpu
 
 ## First boot
 
-1. The boot menu shows **Golden Gate Desktop** (default, starts after 6 seconds),
-   **Golden Gate Desktop (safe graphics mode)** and **Install to a virtual disk (persistent)**.
+1. The boot menu shows **Golden Gate Desktop (Live)** (default, starts after 6 seconds),
+   **Safe graphics mode (VESA)** and **Install to a virtual disk (persistent)**. The UEFI menu
+   prefixes each entry with "Golden Gate Desktop - ".
 2. A short splash screen appears, then Android boots. On KVM this takes about 30–60 seconds; on
    software emulation it can take several minutes.
 3. The **Setup Assistant** opens on the desktop. Choose **Continue** to set appearance, account
@@ -93,9 +94,9 @@ with `-accel whpx -cpu max` for Windows Hypervisor Platform, or `-accel tcg -cpu
    shortcuts with Ctrl (or ⌘ on a Mac keyboard). The Dock is at the bottom; open apps from it or
    from the app launcher.
 
-If the screen stays black or garbled, choose **Golden Gate Desktop (safe graphics mode)** in the
-boot menu (it uses a basic VESA mode). In VirtualBox, also try changing the Graphics Controller
-between VMSVGA and VBoxVGA.
+If the screen stays black or garbled, choose **Safe graphics mode (VESA)** in the boot menu (it
+uses a basic VESA mode). In VirtualBox, also try changing the Graphics Controller between VMSVGA
+and VBoxVGA.
 
 ## ADB and debugging
 
@@ -132,8 +133,10 @@ tested path.
   acceleration in VirtualBox/VMware for smoother results.
 * **Network**: the VM gets a wired Ethernet connection through the emulated network card (DHCP).
   There is no real Wi-Fi adapter; the Wi-Fi buttons in Control Center open Android's network panel.
-* **No Google services**: no Play Store, no Google apps. The desktop and its built-in apps work
-  without them; Safari uses the built-in Android System WebView.
+* **No Google account or Play Store**: the Play Store and the Google app are removed so they do
+  not post update notifications over the desktop. Google Play services and some Google apps
+  (Gmail, Chrome) stay in the image but are not needed and are not part of the desktop. Safari
+  uses the built-in Android System WebView.
 * **Display size**: the guest uses the resolution provided by the VM's video adapter (1024 × 768
   with QEMU's `-vga std`). Change the VM's video mode or use the VESA boot entries for other sizes.
 * **Sound**: QEMU needs an audio device (for example `-audiodev pa,id=snd0 -device intel-hda
@@ -143,7 +146,7 @@ tested path.
 ## How the ISO is built and tested
 
 * `scripts/build-iso.sh` downloads Android-x86 9.0-r2 (checksum verified), unpacks `system.sfs`,
-  removes the stock Home apps and analytics app, installs the release APK as
+  removes the stock Home apps, the analytics app, the Play Store and the Google app, installs the release APK as
   `/system/priv-app/GoldenGateDesktop/GoldenGateDesktop.apk`, patches `build.prop` and
   `init.sh` (network drivers, ADB over TCP, immersive mode), replaces the boot menus and splash,
   and repacks the ISO with `xorriso` while keeping the BIOS and UEFI boot records.

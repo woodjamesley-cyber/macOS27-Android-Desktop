@@ -54,8 +54,9 @@ platform blocks direct control, the app uses the closest legitimate alternative.
   and VMware can enable 3D acceleration.
 * The VM has a wired Ethernet connection (emulated network card, DHCP) and no Wi-Fi hardware. The
   Wi-Fi buttons open Android's network panel.
-* There are no Google apps or Play Store in the ISO. Safari uses the built-in Android System
-  WebView.
+* The Play Store and the Google app are removed from the ISO so they do not post update
+  notifications over the desktop. Google Play services and some Google apps (Gmail, Chrome) stay
+  in the image but are not needed. Safari uses the built-in Android System WebView.
 * The live session keeps data in RAM only; every boot starts fresh. A persistent install needs a
   virtual disk and the Android-x86 installer (not exercised by CI).
 * ADB over TCP is open on port 5555 without authentication (developer image).
