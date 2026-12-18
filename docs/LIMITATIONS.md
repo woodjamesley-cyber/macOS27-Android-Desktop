@@ -45,6 +45,24 @@ platform blocks direct control, the app uses the closest legitimate alternative.
 * **System Information** reports what Android exposes in six sections: Hardware, Graphics (live
   OpenGL renderer query), Memory, Storage, Software and Input Devices.
 
+## Virtual machine ISO
+
+* The ISO runs Android-x86 9.0-r2 (Android 9, API 28). That is below the Android 12/13 thresholds
+  for live blur and the AGSL refraction shader, so the desktop uses the pre-blurred "Efficient"
+  glass style.
+* QEMU's standard VGA adapter has no GPU acceleration; animations are drawn on the CPU. VirtualBox
+  and VMware can enable 3D acceleration.
+* The VM has a wired Ethernet connection (emulated network card, DHCP) and no Wi-Fi hardware. The
+  Wi-Fi buttons open Android's network panel.
+* There are no Google apps or Play Store in the ISO. Safari uses the built-in Android System
+  WebView.
+* The live session keeps data in RAM only; every boot starts fresh. A persistent install needs a
+  virtual disk and the Android-x86 installer (not exercised by CI).
+* ADB over TCP is open on port 5555 without authentication (developer image).
+* Automatically tested: QEMU with KVM, BIOS boot, 1024 × 768, e1000 user-mode network. Not tested
+  automatically: UEFI boot (the boot record is present), VirtualBox, VMware, Hyper-V, software
+  emulation (TCG), persistent install.
+
 ## Testing coverage
 
 * 30 JVM unit tests cover the window manager, notification center, calculator engine and state
@@ -57,3 +75,5 @@ platform blocks direct control, the app uses the closest legitimate alternative.
   but are not part of CI, because Robolectric's environment makes some of them flaky.
 * Not tested automatically: physical game controllers, physical mice/keyboards, foldable hinge
   postures, Android 8–11 fallback rendering on real hardware.
+* The VM ISO is built and boot-tested in CI with QEMU/KVM (BIOS) only; see
+  [VM_ISO.md](VM_ISO.md) for what is and is not covered.

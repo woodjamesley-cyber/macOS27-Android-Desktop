@@ -10,7 +10,7 @@ GPU-accelerated glass (live blur, vibrancy and an AGSL refraction shader).
 > Liquid Glass are trademarks of Apple Inc. This app contains no Apple code, icons, wallpapers,
 > fonts, or sounds — everything is original and drawn or synthesized in code.
 
-**[Download the latest APK](https://github.com/woodjamesley-cyber/macOS27-Android-Desktop/releases/latest/download/GoldenGateDesktop.apk)** · [All releases](https://github.com/woodjamesley-cyber/macOS27-Android-Desktop/releases) · [CI builds](https://github.com/woodjamesley-cyber/macOS27-Android-Desktop/actions)
+**[Download the latest APK](https://github.com/woodjamesley-cyber/macOS27-Android-Desktop/releases/latest/download/GoldenGateDesktop.apk)** · **[Download the bootable VM ISO](https://github.com/woodjamesley-cyber/macOS27-Android-Desktop/releases/latest/download/GoldenGateDesktop-x86_64.iso)** · [All releases](https://github.com/woodjamesley-cyber/macOS27-Android-Desktop/releases) · [CI builds](https://github.com/woodjamesley-cyber/macOS27-Android-Desktop/actions)
 
 ## Screenshots
 
@@ -39,6 +39,18 @@ Captured automatically by the CI screenshot tour on API 34 emulators (Pixel C ta
 4. Optional: verify the download against `SHA256SUMS.txt` on the release page.
 
 With adb: `adb install GoldenGateDesktop.apk`.
+
+## Run it in a virtual machine (bootable ISO)
+
+`GoldenGateDesktop-x86_64.iso` (about 922 MB) boots a PC or virtual machine straight into Golden
+Gate Desktop — no Android install and no setup wizard. It is built from Android-x86 9.0-r2
+(Android 9) with Golden Gate Desktop as the only Home app, and has BIOS and UEFI boot records.
+
+* **QEMU**: `scripts/run-vm.sh --iso GoldenGateDesktop-x86_64.iso` (or see the raw command in the guide)
+* **VirtualBox / VMware / Hyper-V**: create a 64-bit Linux VM with 4 GB RAM and 4 CPUs, attach the
+  ISO to the optical drive, and start it.
+
+Full settings, ADB access, persistent install and limitations: [docs/VM_ISO.md](docs/VM_ISO.md).
 
 ## Features
 
@@ -127,6 +139,7 @@ a key stored only in GitHub Actions secrets.
 
 ## Documentation
 
+* [Virtual machine ISO guide](docs/VM_ISO.md)
 * [Design spec — verified vs. approximated](docs/DESIGN_SPEC.md)
 * [Architecture](docs/ARCHITECTURE.md)
 * [Limitations](docs/LIMITATIONS.md)
@@ -136,7 +149,9 @@ a key stored only in GitHub Actions secrets.
 Every push to `main` runs [`.github/workflows/android.yml`](.github/workflows/android.yml): JDK 17
 + Android SDK setup, unit tests, release APK build (uploaded as an artifact), instrumented UI tests
 on tablet and phone emulators (screenshots uploaded as artifacts), a launch smoke test of the
-minified release APK, and — only if all of that passes — a versioned GitHub Release.
+minified release APK, a bootable ISO build (`scripts/build-iso.sh`) and a headless QEMU boot test
+of that ISO (`scripts/verify-vm.sh`, screenshots uploaded as artifacts), and — only if all of that
+passes — a versioned GitHub Release with the APK, the ISO and `SHA256SUMS.txt`.
 
 ## License
 
