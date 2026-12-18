@@ -108,8 +108,8 @@ adb_shell() { "$ADB_BIN" -s "$SERIAL" shell "$@" 2>/dev/null | tr -d '\r'; }
 
 ui_dump() { # <dest file>
   local i
-  for i in 1 2 3 4 5; do
-    adb_shell "uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1; cat /data/local/tmp/ui.xml" > "$1" 2>/dev/null || true
+  for i in $(seq 1 8); do
+    adb_shell "rm -f /data/local/tmp/ui.xml; uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1; cat /data/local/tmp/ui.xml" > "$1" 2>/dev/null || true
     if grep -q "<hierarchy" "$1" 2>/dev/null; then return 0; fi
     sleep 2
   done
@@ -238,29 +238,34 @@ if [ "$BOOTED" = 1 ]; then
   PID="$(adb_shell pidof $APP)"
   if [ -n "$PID" ]; then ok "App process is alive (pid $PID)"; else bad "App process is not running"; fi
 
-  # Setup Assistant: screenshot it, then skip to reach the desktop.
+  # Setup Assistant: screenshot it, then skip to reach the desktop. Its welcome step
+  # animates the greeting non-stop, so uiautomator can fail with "could not get idle
+  # state" and return nothing; in that case tap the fixed 'Skip for now' position.
   sleep 4
   ui_dump "$OUT_ABS/ui-welcome.xml" || true
   screenshot "01-setup-assistant.png" || true
+  read -r SW SH <<< "$(adb_shell wm size | head -1 | sed 's/[^0-9]/ /g' | awk '{print $1, $2}')"
+  SW="${SW:-1024}"; SH="${SH:-768}"
   if grep -q "Skip for now" "$OUT_ABS/ui-welcome.xml" 2>/dev/null; then
     if tap_label "$OUT_ABS/ui-welcome.xml" "Skip for now"; then
       say "Tapped 'Skip for now' on the Setup Assistant"
     else
       # The link is drawn at the bottom centre of the setup card; tap its position.
-      read -r SW SH <<< "$(adb_shell wm size | head -1 | sed 's/[^0-9]/ /g' | awk '{print $1, $2}')"
-      SW="${SW:-1024}"; SH="${SH:-768}"
       adb_shell "input tap $((SW / 2)) $((SH * 733 / 768))" >/dev/null 2>&1 || true
       say "Tapped 'Skip for now' at the bottom centre of the setup card"
     fi
-    sleep 6
-    ui_dump "$OUT_ABS/ui-desktop.xml" || true
-    screenshot "02-desktop.png" || true
-  else
-    cp "$OUT_ABS/ui-welcome.xml" "$OUT_ABS/ui-desktop.xml" 2>/dev/null || true
-    cp "$OUT_ABS/01-setup-assistant.png" "$OUT_ABS/02-desktop.png" 2>/dev/null || true
+  elif ! grep -q "<hierarchy" "$OUT_ABS/ui-welcome.xml" 2>/dev/null; then
+    # No accessibility dump for the animated welcome screen: use the fixed position.
+    adb_shell "input tap $((SW / 2)) $((SH * 733 / 768))" >/dev/null 2>&1 || true
+    say "Tapped 'Skip for now' at the bottom centre of the setup card (no UI dump)"
   fi
+  sleep 6
+  ui_dump "$OUT_ABS/ui-desktop.xml" || true
+  screenshot "02-desktop.png" || true
   if grep -q "Skip for now" "$OUT_ABS/ui-desktop.xml" 2>/dev/null; then
     bad "Setup Assistant was not dismissed"
+  elif ! grep -q "<hierarchy" "$OUT_ABS/ui-desktop.xml" 2>/dev/null; then
+    bad "Could not read the desktop UI tree"
   else
     ok "Desktop reached after the Setup Assistant"
   fi
