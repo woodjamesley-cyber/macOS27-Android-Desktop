@@ -65,8 +65,12 @@ dexopt (`pm.dexopt.disable_bg_dexopt=true`), skips the boot animation and has th
 apps/services removed, so Android does not spend many minutes in `dex2oat` or trip its watchdog.
 
 Manual test: under QEMU TCG (4 vCPUs, 2048 MB RAM, QEMU 8.2 on a Linux x86_64 host) the
-rebuilt ISO reached the Setup Assistant in about 3.5 minutes and the desktop in about
-4.5 minutes, and stayed up without watchdog restarts.
+current ISO reached the Setup Assistant in about 2.6–2.8 minutes and the desktop in about
+2.8–3.0 minutes, and stayed up without watchdog restarts. Removing the unused stock Android
+phone, contacts, calendar, camera, gallery, clock, printing and test apps saved about
+25–30 seconds in this test. The remaining first-frame time is drawing by software GL under
+TCG; a smaller screen and precompiled app code did not shorten it. This was not a physical
+phone.
 
 ## Using the virtual machine
 
@@ -172,8 +176,9 @@ The activity is `singleTop`: a new intent sent to the running app switches to th
   the app unpacked the engine, started QEMU, displayed the guest over VNC, and booted
   `GoldenGateDesktop-x86_64.iso` to the Android boot logo. A manual TCG test (QEMU 8.2,
   `-accel tcg,thread=multi`, 4 vCPUs, 2048 MB, Linux x86_64 host) booted the rebuilt ISO to the
-  desktop Setup Assistant in about 3.5 minutes, showed the desktop after tapping **Skip for
-  now**, and stayed up with no watchdog restart. This was not a physical ARM phone.
+  desktop Setup Assistant in about 2.6–2.8 minutes, showed the desktop in about 2.8–3.0
+  minutes after tapping **Skip for now**, and stayed up with no watchdog restart. This was not
+  a physical ARM phone.
   A CI smoke test on an Android 9 x86_64 emulator checks that the APK installs and QEMU starts.
   The ARM64 engine is built from
   the Termux aarch64 packages by the same script and checked for ELF type and 16 KB alignment

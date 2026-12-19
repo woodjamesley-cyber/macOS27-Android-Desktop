@@ -54,9 +54,38 @@ STOCK_REMOVE_APKS=(
   "/app/GoogleCalendarSyncAdapter/GoogleCalendarSyncAdapter.apk"
   "/app/GoogleContactsSyncAdapter/GoogleContactsSyncAdapter.apk"
   "/app/GooglePrintRecommendationService/GooglePrintRecommendationService.apk"
+  # Unused stock Android phone, contacts, calendar, camera, gallery, clock, printing,
+  # legacy wallpaper/home and test apps. On software CPU emulation (QEMU TCG, used by
+  # GoldenGateVM on phones) they started extra processes, HOME cycling and boot broadcasts
+  # while GoldenGate Desktop was drawing its first frame. The desktop's own apps are part
+  # of GoldenGateDesktop.apk, so these stock apps are not needed in the VM.
+  "/priv-app/TSCalibration2/TSCalibration2.apk"
+  "/priv-app/CalendarProvider/CalendarProvider.apk"
+  "/priv-app/Contacts/Contacts.apk"
+  "/priv-app/ContactsProvider/ContactsProvider.apk"
+  "/priv-app/CallLogBackup/CallLogBackup.apk"
+  "/priv-app/Dialer/Dialer.apk"
+  "/priv-app/CellBroadcastReceiver/CellBroadcastReceiver.apk"
+  "/app/DeskClock/DeskClock.apk"
+  "/app/Gallery2/Gallery2.apk"
+  "/app/Camera2/Camera2.apk"
+  "/app/Calendar/Calendar.apk"
+  "/app/Traceur/Traceur.apk"
+  "/app/PrintSpooler/PrintSpooler.apk"
+  "/app/BuiltInPrintService/BuiltInPrintService.apk"
+  "/app/TermOnePlus/TermOnePlus.apk"
+  "/app/RSSReader/RSSReader.apk"
+  "/app/NotePad/NotePad.apk"
+  "/app/EasterEgg/EasterEgg.apk"
+  "/app/BasicDreams/BasicDreams.apk"
+  "/app/WallpaperPicker/WallpaperPicker.apk"
+  "/app/WallpaperBackup/WallpaperBackup.apk"
+  "/app/LiveWallpapersPicker/LiveWallpapersPicker.apk"
+  "/app/HTMLViewer/HTMLViewer.apk"
 )
 # GoogleExtShared and GoogleExtServices stay: the system image requires the
 # android.ext.services shared library at boot (PackageManagerService fails without it).
+# Chrome stays too: it is the system WebView provider that Safari uses.
 PRIV_DIR="/priv-app/GoldenGateDesktop"
 PRIV_APK="$PRIV_DIR/GoldenGateDesktop.apk"
 

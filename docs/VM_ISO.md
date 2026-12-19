@@ -6,9 +6,12 @@ setup wizard are needed.
 
 The ISO is built from [Android-x86 9.0-r2](https://www.android-x86.org/) (Android 9, API 28) with
 Golden Gate Desktop preinstalled as the only Home app. The stock Android launchers, the
-Android-x86 analytics app and the Google apps/services (Play Store, Google Play services,
-Gmail, etc.; only Chrome and the WebView engine stay) are removed, the boot menu and splash
-screen are replaced, and ADB over TCP is enabled for debugging.
+Android-x86 analytics app, unused stock Android phone, contacts, calendar, camera, gallery,
+clock, printing and test apps, and the Google apps/services (Play Store, Google Play
+services, Gmail, etc.; only Chrome and the WebView engine stay) are removed, the boot menu
+and splash screen are replaced, and ADB over TCP is enabled for debugging. The desktop's own
+apps are inside GoldenGate Desktop, so removing the stock apps does not remove desktop
+features.
 
 * Download: `GoldenGateDesktop-x86_64.iso` from the [latest release](https://github.com/woodjamesley-cyber/macOS27-Android-Desktop/releases/latest) (about 922 MB)
 * Checksum: compare with `SHA256SUMS.txt` on the release page (`sha256sum -c SHA256SUMS.txt`)
@@ -93,7 +96,10 @@ with `-accel whpx -cpu max` for Windows Hypervisor Platform, or `-accel tcg -cpu
    (`pm.dexopt.first-boot=assume-verified`), background dexopt is disabled
    (`pm.dexopt.disable_bg_dexopt=true`) and the boot animation is disabled, so Android does not
    spend a long time in `dex2oat` or drawing the boot animation. The screen can stay black for a
-   while before the desktop appears.
+   while before the desktop appears. On QEMU TCG (4 vCPUs, 2048 MB RAM, QEMU 8.2 on a Linux
+   x86_64 host) the current ISO reaches the Setup Assistant in about 2.6–2.8 minutes and the
+   desktop in about 2.8–3.0 minutes; about 25–30 seconds of that was saved by removing the
+   unused stock apps. A physical phone was not tested.
 3. The **Setup Assistant** opens on the desktop. Choose **Continue** to set appearance, account
    and passcode, or **Skip for now** at the bottom of the card to go straight to the desktop.
 4. Use the mouse and keyboard as on a tablet: click, drag, right-click, scroll, and keyboard
@@ -149,7 +155,8 @@ tested path.
 * **Slow under software emulation**: first boot skips verification/compilation of the system apps,
   background dexopt is disabled and later app installs use verify-only, so `dex2oat` does not
   stall boot. Without KVM (for example in GoldenGateVM on a phone) boot still takes several
-  minutes and the UI is slow.
+  minutes and the UI is slow; most of the remaining time is the app's first frame drawn by
+  software GL under TCG, which does not fit on a smaller screen or with precompiled app code.
 * **Display size**: the guest uses the resolution provided by the VM's video adapter (1024 × 768
   with QEMU's `-vga std`). Change the VM's video mode or use the VESA boot entries for other sizes.
 * **Sound**: QEMU needs an audio device (for example `-audiodev pa,id=snd0 -device intel-hda
@@ -159,7 +166,8 @@ tested path.
 ## How the ISO is built and tested
 
 * `scripts/build-iso.sh` downloads Android-x86 9.0-r2 (checksum verified), unpacks `system.sfs`,
-  removes the stock Home apps, the analytics app and the Google apps/services, installs the release APK as
+  removes the stock Home apps, the analytics app, unused stock phone/contacts/calendar/camera/
+  gallery/clock/printing/test apps and the Google apps/services, installs the release APK as
   `/system/priv-app/GoldenGateDesktop/GoldenGateDesktop.apk`, patches `build.prop` and
   `init.sh` (network drivers, ADB over TCP, immersive mode), replaces the boot menus and splash,
   and repacks the ISO with `xorriso` while keeping the BIOS and UEFI boot records.

@@ -58,7 +58,9 @@ platform blocks direct control, the app uses the closest legitimate alternative.
   etc.) are removed from the ISO so they do not post notifications or run background services
   over the desktop. Only Chrome, the WebView engine and two small required Google support
   libraries stay; none is needed by the desktop. Safari uses the built-in Android System
-  WebView.
+  WebView. Unused stock Android phone, contacts, calendar, camera, gallery, clock, printing
+  and test apps are also removed so they do not start extra processes or boot broadcasts
+  under slow software emulation; the desktop's own apps are in GoldenGate Desktop.
 * The ISO skips Android's boot animation (it spends a lot of CPU when graphics are emulated), so
   the screen can stay black for a while between the splash and the desktop.
 * First boot skips verification/compilation of the system apps (`pm.dexopt.first-boot=assume-verified`)
@@ -94,8 +96,8 @@ platform blocks direct control, the app uses the closest legitimate alternative.
 * **Tested:** Android 9 x86_64 (inside the GoldenGateDesktop ISO VM): engine unpack, QEMU start,
   VNC display, and booting `GoldenGateDesktop-x86_64.iso` to the Android boot logo. The rebuilt
   ISO was also tested under software emulation (QEMU 8.2 TCG, 4 vCPUs, 2048 MB, Linux x86_64
-  host): it reached the Setup Assistant in about 3.5 minutes and the desktop in about
-  4.5 minutes, and stayed up with no watchdog restart. The ARM64 phone case (Android 16) was
+  host): it reached the Setup Assistant in about 2.6–2.8 minutes and the desktop in about
+  2.8–3.0 minutes, and stayed up with no watchdog restart. The ARM64 phone case (Android 16) was
   not tested here. CI runs a smoke test on an Android 9 x86_64 emulator (install, QEMU
   starts, no crash). The ARM64 engine
   is built from the Termux aarch64 packages, checked for ELF type and 16 KB alignment at build
