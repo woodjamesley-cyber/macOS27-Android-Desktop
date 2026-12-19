@@ -31,7 +31,32 @@ APP_ID="io.github.goldengate.desktop"
 #  - Phonesky (Google Play Store) and Velvet (Google app) start in the background and
 #    post heads-up notifications ("Update Google Play services", Play Protect) over the
 #    desktop, which also makes Android reveal its status and navigation bars.
-STOCK_REMOVE_APKS=("/priv-app/Launcher3QuickStep/Launcher3QuickStep.apk" "/priv-app/Taskbar/Taskbar.apk" "/priv-app/AnalyticsService/AnalyticsService.apk" "/priv-app/Phonesky/Phonesky.apk" "/priv-app/Velvet/Velvet.apk")
+#  - The remaining Google services/apps are removed too: without Play Store they cannot
+#    sign in, but GmsCore and GoogleServicesFramework still start persistent background
+#    processes, slow down boot and raise "not responding" dialogs under slow emulation.
+STOCK_REMOVE_APKS=(
+  "/priv-app/Launcher3QuickStep/Launcher3QuickStep.apk"
+  "/priv-app/Taskbar/Taskbar.apk"
+  "/priv-app/AnalyticsService/AnalyticsService.apk"
+  "/priv-app/Phonesky/Phonesky.apk"
+  "/priv-app/Velvet/Velvet.apk"
+  "/priv-app/SetupWizard/SetupWizard.apk"
+  "/priv-app/GmsCore/GmsCore.apk"
+  "/priv-app/GoogleServicesFramework/GoogleServicesFramework.apk"
+  "/priv-app/GoogleLoginService/GoogleLoginService.apk"
+  "/priv-app/GooglePartnerSetup/GooglePartnerSetup.apk"
+  "/priv-app/GoogleOneTimeInitializer/GoogleOneTimeInitializer.apk"
+  "/priv-app/GoogleFeedback/GoogleFeedback.apk"
+  "/priv-app/GoogleBackupTransport/GoogleBackupTransport.apk"
+  "/priv-app/GoogleRestore/GoogleRestore.apk"
+  "/priv-app/FusedLocation/FusedLocation.apk"
+  "/app/Gmail2/Gmail2.apk"
+  "/app/GoogleCalendarSyncAdapter/GoogleCalendarSyncAdapter.apk"
+  "/app/GoogleContactsSyncAdapter/GoogleContactsSyncAdapter.apk"
+  "/app/GooglePrintRecommendationService/GooglePrintRecommendationService.apk"
+)
+# GoogleExtShared and GoogleExtServices stay: the system image requires the
+# android.ext.services shared library at boot (PackageManagerService fails without it).
 PRIV_DIR="/priv-app/GoldenGateDesktop"
 PRIV_APK="$PRIV_DIR/GoldenGateDesktop.apk"
 
@@ -80,7 +105,7 @@ IMG="$WORK/sfs/root/system.img"
 #    - install Golden Gate Desktop as a preinstalled system app
 #    - disable the setup wizard, enable ADB over TCP 5555 (for VM automation/debugging)
 # ---------------------------------------------------------------------------
-log "Removing stock HOME apps (Launcher3QuickStep, Taskbar), AnalyticsService, Play Store and the Google app..."
+log "Removing stock HOME apps, AnalyticsService and the Google apps/services..."
 for stock in "${STOCK_REMOVE_APKS[@]}"; do
   debugfs -w -R "rm $stock" "$IMG" >/dev/null 2>&1 || die "could not remove $stock"
 done
@@ -112,6 +137,23 @@ out.append("service.adb.tcp.port=5555")
 out.append("persist.adb.tcp.port=5555")
 # The live VM image is a developer desktop: no RSA prompt for ADB over TCP.
 out.append("ro.adb.secure=0")
+# /data is a fresh RAM disk on every live boot, so Android would normally run
+# dex2oat (AOT compilation) for every system app on every boot. Under QEMU's
+# software CPU emulation (TCG, used by GoldenGateVM on phones) that takes many
+# minutes and can look like a hang. The trusted system apps skip verification and
+# compilation on first boot; user app installs and background optimization use
+# verify-only. ART's JIT still compiles hot code at runtime.
+out.append("pm.dexopt.first-boot=assume-verified")
+out.append("pm.dexopt.install=verify")
+out.append("pm.dexopt.bg-dexopt=verify")
+out.append("pm.dexopt.ab-ota=verify")
+# Do not start the background dexopt job right after boot: under software
+# emulation it competes with the desktop startup and can trip the system_server
+# watchdog (which restarts Android's framework).
+out.append("pm.dexopt.disable_bg_dexopt=true")
+# Skip the software-rendered boot animation: it uses a lot of CPU under TCG and
+# hides early boot progress from the host. The desktop appears when the UI is ready.
+out.append("debug.sf.nobootanimation=1")
 open(p, "w", encoding="utf-8").write("\n".join(out) + "\n")
 PY
 debugfs -w -R "rm /build.prop" "$IMG" >/dev/null 2>&1

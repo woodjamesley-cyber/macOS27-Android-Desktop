@@ -61,11 +61,13 @@ boot **Windows, Linux, BSD, DOS, Android-x86** and other x86/x86_64 OS files —
 `GoldenGateDesktop-x86_64.iso` itself — on an Android phone or tablet.
 
 * Create a machine in the app: pick an ISO or disk image, choose memory, CPUs, BIOS or UEFI,
-  disk and network, then press **Save & Start**.
+  disk and network, then press **Save & Start**. New machines get 1024–2048 MB RAM and 2–4 CPUs
+  from the device; software emulation is slow, so a desktop system can take 5–15 minutes to
+  start (the VM screen shows a note while it boots).
 * The guest screen is shown over QEMU's built-in VNC server; touch, trackpad, soft keyboard,
   hardware keys and an on-screen special-key row (Ctrl, Alt, F1–F12, arrows, …) are supported.
 * Automation: `adb shell am start -n io.github.goldengate.vm/io.github.goldengate.vm.MainActivity
-  --es iso_path /sdcard/Download/GoldenGateDesktop-x86_64.iso --ei ram_mb 1536 --ei cpus 2`.
+  --es iso_path /sdcard/Download/GoldenGateDesktop-x86_64.iso --ei ram_mb 2048 --ei cpus 4`.
 
 Requirements, controls, intent extras, limitations and license notes: [docs/VM_APP.md](docs/VM_APP.md).
 

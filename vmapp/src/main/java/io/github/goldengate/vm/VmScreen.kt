@@ -325,9 +325,26 @@ fun VmScreen(runtime: QemuRuntime, config: VmConfig, onBack: () -> Unit) {
                                 Spacer(Modifier.height(6.dp))
                                 GgText("Unpacking QEMU… ${(engineProgress * 100).toInt()}%", size = 12, color = Palette.Dim)
                             } else {
-                                GgText("The first boot may take a while in software emulation.", size = 12, color = Palette.Dim)
+                                GgText("The first boot may take several minutes in software emulation. Keep the app open.", size = 12, color = Palette.Dim)
                             }
                         }
+                    }
+                } else if (!surface.hasContent) {
+                    // QEMU is running but the guest has not drawn a real screen yet (for example
+                    // still in the BIOS, kernel or first-boot setup). Say so, because this can
+                    // look like a frozen black screen for several minutes on a phone.
+                    Column(
+                        Modifier.align(Alignment.BottomCenter).padding(horizontal = 24.dp, vertical = 14.dp)
+                            .clip(RoundedCornerShape(12.dp)).background(Color(0xE60B1224))
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        GgText("Booting in software emulation…", size = 14, bold = true, color = Palette.Gold)
+                        Spacer(Modifier.height(4.dp))
+                        GgText(
+                            "This is slow on a phone. The first start can take several minutes, and the screen can stay black for a while. Keep the app open.",
+                            size = 12, color = Palette.Text,
+                        )
                     }
                 }
             }

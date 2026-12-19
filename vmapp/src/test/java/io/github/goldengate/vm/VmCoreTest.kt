@@ -131,3 +131,35 @@ class VmConfigTest {
         assertEquals(true, s.contains("linux.iso"))
     }
 }
+
+class VmDefaultsTest {
+    @Test fun picksMemoryAndCpusFromDeviceSize() {
+        assertEquals(VmDefaults(2048, 4), VmDefaults.forDevice(8000, 8))
+        assertEquals(VmDefaults(1536, 3), VmDefaults.forDevice(6000, 6))
+        assertEquals(VmDefaults(1024, 2), VmDefaults.forDevice(3900, 4))
+        assertEquals(VmDefaults(2048, 4), VmDefaults.forDevice(12000, 16))
+        assertEquals(VmDefaults(1024, 2), VmDefaults.forDevice(4000, 1))
+    }
+
+    @Test fun legacyDefaultConfigIsUpgradedOnlyForOldDefaults() {
+        val d = VmDefaults(2048, 4)
+        val old = VmConfig.fromJson("{\"id\":\"x\",\"name\":\"N\"}", d)
+        assertEquals(2048, old.ramMb)
+        assertEquals(4, old.cpus)
+        val custom = VmConfig.fromJson("{\"id\":\"x\",\"name\":\"N\",\"ramMb\":512,\"cpus\":1}", d)
+        assertEquals(512, custom.ramMb)
+        assertEquals(1, custom.cpus)
+        val v2 = VmConfig.fromJson("{\"id\":\"x\",\"name\":\"N\",\"ramMb\":1024,\"cpus\":2,\"configVersion\":2}", d)
+        assertEquals(1024, v2.ramMb)
+        assertEquals(2, v2.cpus)
+    }
+
+    @Test fun frameNeedsMoreThanABlackScreenOrTinyPrompt() {
+        val black = IntArray(1024 * 768) { 0xFF000000.toInt() }
+        assertEquals(false, frameHasContent(black))
+        for (i in 0 until 200) black[i] = 0xFFFFFFFF.toInt() // small console prompt
+        assertEquals(false, frameHasContent(black))
+        for (i in 0 until 16000) black[i] = 0xFFFFFFFF.toInt() // boot logo size
+        assertEquals(true, frameHasContent(black))
+    }
+}

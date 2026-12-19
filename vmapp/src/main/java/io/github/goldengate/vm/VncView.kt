@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -30,9 +31,30 @@ import kotlin.math.min
  * two-finger tap = right click, two-finger drag = scroll wheel.
  * Trackpad mode: moves a relative pointer, tap = left click, two-finger tap = right click.
  */
+/**
+ * True when a guest frame has more than a tiny amount of lit pixels. An empty black
+ * screen, or just a small console prompt on black, returns false.
+ */
+internal fun frameHasContent(pixels: IntArray, count: Int = pixels.size): Boolean {
+    if (count <= 0) return false
+    var lit = 0
+    var samples = 0
+    var i = 0
+    while (i < count) {
+        if ((pixels[i] and 0x00FFFFFF) != 0) lit++
+        samples++
+        i += 7
+    }
+    return lit * 1000 >= samples * 3
+}
+
 class VncSurface {
     var onPointer: ((Int, Int, Int) -> Unit)? = null
     var touchMode: Boolean = true
+
+    /** False while the guest screen is still blank (or only shows a small console prompt). */
+    var hasContent by mutableStateOf(false)
+        private set
 
     private var bitmap: Bitmap? = null
     private var fw = 0
@@ -70,6 +92,7 @@ class VncSurface {
             }
         }
         bitmap?.setPixels(pixels, 0, w, 0, 0, w, h)
+        if (!hasContent) hasContent = frameHasContent(pixels, w * h)
         frameVersion++
     }
 

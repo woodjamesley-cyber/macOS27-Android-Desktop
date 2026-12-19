@@ -54,21 +54,33 @@ platform blocks direct control, the app uses the closest legitimate alternative.
   and VMware can enable 3D acceleration.
 * The VM has a wired Ethernet connection (emulated network card, DHCP) and no Wi-Fi hardware. The
   Wi-Fi buttons open Android's network panel.
-* The Play Store and the Google app are removed from the ISO so they do not post update
-  notifications over the desktop. Google Play services and some Google apps (Gmail, Chrome) stay
-  in the image but are not needed. Safari uses the built-in Android System WebView.
+* The Google apps and services (Play Store, Google Play services, Google account apps, Gmail,
+  etc.) are removed from the ISO so they do not post notifications or run background services
+  over the desktop. Only Chrome, the WebView engine and two small required Google support
+  libraries stay; none is needed by the desktop. Safari uses the built-in Android System
+  WebView.
+* The ISO skips Android's boot animation (it spends a lot of CPU when graphics are emulated), so
+  the screen can stay black for a while between the splash and the desktop.
+* First boot skips verification/compilation of the system apps (`pm.dexopt.first-boot=assume-verified`)
+  and the background dexopt job is disabled (`pm.dexopt.disable_bg_dexopt=true`) so slow software
+  emulation does not spend several minutes in `dex2oat` or trip Android's watchdog during startup;
+  later app installs use verify-only.
 * The live session keeps data in RAM only; every boot starts fresh. A persistent install needs a
   virtual disk and the Android-x86 installer (not exercised by CI).
 * ADB over TCP is open on port 5555 without authentication (developer image).
 * Automatically tested: QEMU with KVM, BIOS boot, 1024 × 768, e1000 user-mode network. Not tested
-  automatically: UEFI boot (the boot record is present), VirtualBox, VMware, Hyper-V, software
-  emulation (TCG), persistent install.
+  automatically: UEFI boot (the boot record is present), VirtualBox, VMware, Hyper-V, persistent
+  install. Software emulation (TCG) was tested manually on a Linux x86_64 host and is much
+  slower than KVM; on a phone (GoldenGateVM) expect several minutes to reach the desktop.
 
 ## Virtual machine app (GoldenGateVM.apk)
 
 * **Software emulation only (QEMU TCG).** Android apps cannot use KVM, so the guest CPU is
-  translated in software. Desktop systems boot in minutes and run slowly; 2 vCPUs is a good
-  default.
+  translated in software. Desktop systems take minutes (often 5–15 on a phone) to boot and run
+  slowly. New machines default to 2–4 vCPUs and 1024–2048 MB RAM based on the device; the
+  ISO skips verification/compilation of its trusted system apps on first boot (later app
+  installs use verify-only), skips the boot animation and has the Google apps removed, so
+  boot uses much less CPU under TCG.
 * **x86/x86_64 guests only.** ARM, ARM64, RISC-V and PowerPC OS files are not supported. The
   guest has a standard VGA card (no 3D acceleration), IDE disk + CD-ROM, USB tablet/keyboard,
   user-mode NAT network (e1000) and no audio, USB passthrough, shared folders or clipboard.
@@ -80,8 +92,12 @@ platform blocks direct control, the app uses the closest legitimate alternative.
   a clear message. The engine binaries are 16 KB page aligned for Android 16 devices with 16 KB
   memory pages.
 * **Tested:** Android 9 x86_64 (inside the GoldenGateDesktop ISO VM): engine unpack, QEMU start,
-  VNC display, and booting `GoldenGateDesktop-x86_64.iso` to the Android boot logo. CI runs a
-  smoke test on an Android 9 x86_64 emulator (install, QEMU starts, no crash). The ARM64 engine
+  VNC display, and booting `GoldenGateDesktop-x86_64.iso` to the Android boot logo. The rebuilt
+  ISO was also tested under software emulation (QEMU 8.2 TCG, 4 vCPUs, 2048 MB, Linux x86_64
+  host): it reached the Setup Assistant in about 3.5 minutes and the desktop in about
+  4.5 minutes, and stayed up with no watchdog restart. The ARM64 phone case (Android 16) was
+  not tested here. CI runs a smoke test on an Android 9 x86_64 emulator (install, QEMU
+  starts, no crash). The ARM64 engine
   is built from the Termux aarch64 packages, checked for ELF type and 16 KB alignment at build
   time, and smoke-tested under `qemu-aarch64` user-mode emulation with Android 9 ARM64 system
   libraries (QEMU starts and opens a VNC display), but it was not run on an ARM phone in CI.

@@ -50,9 +50,23 @@ and open it (allow "Install unknown apps" when asked), or run `adb install Golde
    network (user-mode NAT with an Intel e1000 card) and boot order.
 6. Tap **Save & Start ▶**.
 
+New machines get default hardware from the device: **2048 MB RAM and 4 CPUs** on an 8 GB phone
+with 8 cores, **1536 MB and 3 CPUs** on a 6 GB / 6-core device, and **1024 MB and 2 CPUs** on
+smaller devices. You can change both in the editor.
+
 To run Golden Gate Desktop itself: copy `GoldenGateDesktop-x86_64.iso` to the device, create a
-machine with **1536–2048 MB** RAM, **2** CPUs, BIOS, and start it. The first boot in software
-emulation takes several minutes.
+machine with **1536–2048 MB** RAM, **4** CPUs (if the device has enough cores) and BIOS, then
+start it. The first boot in software emulation is slow: it can take several minutes (often
+5–15 minutes on a phone), and the screen can stay black for a while. Keep the app open; a
+message on the VM screen shows while the guest has not drawn a picture yet. The ISO's first boot
+skips time-consuming app verification and compilation for its trusted system apps
+(`pm.dexopt.first-boot=assume-verified`; later installs use verify-only), disables background
+dexopt (`pm.dexopt.disable_bg_dexopt=true`), skips the boot animation and has the Google
+apps/services removed, so Android does not spend many minutes in `dex2oat` or trip its watchdog.
+
+Manual test: under QEMU TCG (4 vCPUs, 2048 MB RAM, QEMU 8.2 on a Linux x86_64 host) the
+rebuilt ISO reached the Setup Assistant in about 3.5 minutes and the desktop in about
+4.5 minutes, and stayed up without watchdog restarts.
 
 ## Using the virtual machine
 
@@ -85,7 +99,7 @@ stay saved in the app folder.
 adb shell am start -n io.github.goldengate.vm/io.github.goldengate.vm.MainActivity \
   --es iso_path /sdcard/Download/GoldenGateDesktop-x86_64.iso \
   --es vm_name "Golden Gate Desktop" \
-  --ei ram_mb 1536 --ei cpus 2 --ez auto_start true
+  --ei ram_mb 2048 --ei cpus 4 --ez auto_start true
 ```
 
 | Extra | Type | Meaning |
@@ -93,8 +107,8 @@ adb shell am start -n io.github.goldengate.vm/io.github.goldengate.vm.MainActivi
 | `iso_path` | string | OS file: ISO or bootable image (optional if a disk has an OS) |
 | `vm_name` | string | Display name; also builds the VM id (`auto-<slug>`) |
 | `vm_id` | string | Reuse an existing VM id (updates its settings) |
-| `ram_mb` | int | Memory in MB (128–8192, default 1024) |
-| `cpus` | int | CPU cores (1–8, default 2) |
+| `ram_mb` | int | Memory in MB (128–8192; default from device RAM: 1024–2048) |
+| `cpus` | int | CPU cores (1–8; default from device cores: 2–4) |
 | `machine` | string | `q35` (default) or `pc` |
 | `firmware` | string | `bios` (default) or `uefi` |
 | `network` | bool | `true` (default) = user-mode NAT + e1000, `false` = no network |
@@ -132,8 +146,10 @@ The activity is `singleTop`: a new intent sent to the running app switches to th
 
 * **Software emulation only.** Android apps cannot use KVM, so QEMU runs in TCG mode (pure CPU
   translation). It is usable for light desktop systems and installation, but it is much slower
-  than a real PC: expect minutes for a desktop OS to boot and a laggy UI. 2 vCPUs is a good
-  default; more vCPUs do not always help on TCG.
+  than a real PC: a desktop OS can take 5–15 minutes to start on a phone and its UI is laggy.
+  Up to 4 vCPUs and 1536–2048 MB RAM help (more vCPUs do not help much on TCG, and more RAM
+  needs a device with enough free memory). The screen can stay black for several minutes while
+  the guest boots; the app shows a note until the guest draws its display.
 * **x86/x86_64 only.** ARM, ARM64, RISC-V and PowerPC OS files cannot run.
 * **No GPU acceleration.** The guest sees a standard VGA card (`-vga std`); animations are drawn
   on the CPU. 3D acceleration is not available.
@@ -150,11 +166,16 @@ The activity is `singleTop`: a new intent sent to the running app switches to th
   its private folder stays allowed on Android 10–16. Some device vendors with stricter SELinux
   policies may still block it; if QEMU cannot start, the app shows QEMU's error text plus a hint
   when the CPU type or page size is the problem. On a 32-bit device the app shows a clear
-  message instead of starting a VM.
+  message instead of starting a VM. VMs saved by app version 26 or older with the old defaults
+  (1024 MB, 2 CPUs) are upgraded to the device defaults automatically.
 * **Tested configuration.** Verified on Android 9 (x86_64) inside the GoldenGateDesktop ISO VM:
   the app unpacked the engine, started QEMU, displayed the guest over VNC, and booted
-  `GoldenGateDesktop-x86_64.iso` to the Android boot logo. A CI smoke test on an Android 9
-  x86_64 emulator checks that the APK installs and QEMU starts. The ARM64 engine is built from
+  `GoldenGateDesktop-x86_64.iso` to the Android boot logo. A manual TCG test (QEMU 8.2,
+  `-accel tcg,thread=multi`, 4 vCPUs, 2048 MB, Linux x86_64 host) booted the rebuilt ISO to the
+  desktop Setup Assistant in about 3.5 minutes, showed the desktop after tapping **Skip for
+  now**, and stayed up with no watchdog restart. This was not a physical ARM phone.
+  A CI smoke test on an Android 9 x86_64 emulator checks that the APK installs and QEMU starts.
+  The ARM64 engine is built from
   the Termux aarch64 packages by the same script and checked for ELF type and 16 KB alignment
   at build time. As a smoke test, the unpacked ARM64 `qemu-system-x86_64` and `qemu-img` were
   started on Linux with `qemu-aarch64` user-mode emulation and Android 9 ARM64 system libraries:

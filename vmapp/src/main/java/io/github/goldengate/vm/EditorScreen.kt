@@ -85,8 +85,9 @@ fun EditorScreen(
     }
     var diskGb by remember { mutableStateOf(if (existing != null && existing.diskGb > 0) existing.diskGb else 8) }
     var existingDisk by remember { mutableStateOf(if (existing != null && existing.diskGb <= 0) existing.diskPath else "") }
-    var ramMb by remember { mutableStateOf(existing?.ramMb ?: 1024) }
-    var cpus by remember { mutableStateOf(existing?.cpus ?: 2) }
+    val deviceDefaults = store.defaults ?: VmDefaults(2048, 4)
+    var ramMb by remember { mutableStateOf(existing?.ramMb ?: deviceDefaults.ramMb) }
+    var cpus by remember { mutableStateOf(existing?.cpus ?: deviceDefaults.cpus) }
     var machine by remember { mutableStateOf(existing?.machine ?: "q35") }
     var firmware by remember { mutableStateOf(existing?.firmware ?: "bios") }
     var network by remember { mutableStateOf(existing?.network ?: true) }
@@ -231,7 +232,7 @@ fun EditorScreen(
                             canInc = cpus < 8,
                         )
                     }
-                    GgText("Memory above 2048 MB needs a device with enough free RAM. 1024–2048 MB is a good start.", size = 12, color = Palette.Dim)
+                    GgText("Memory above 2048 MB needs a device with enough free RAM. For desktop systems use 2048 MB and 4 CPUs if possible: software emulation is slow and the first start can take several minutes.", size = 12, color = Palette.Dim)
 
                     Label("Machine")
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

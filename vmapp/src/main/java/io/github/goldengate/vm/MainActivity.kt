@@ -1,5 +1,7 @@
 package io.github.goldengate.vm
 
+import android.app.ActivityManager
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
@@ -37,7 +39,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         runtime = QemuRuntime(applicationContext)
-        store = VmStore(filesDir)
+        val mem = ActivityManager.MemoryInfo()
+        (getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)?.getMemoryInfo(mem)
+        val totalRamMb = if (mem.totalMem > 0) mem.totalMem / (1024L * 1024L) else 4096L
+        val defaults = VmDefaults.forDevice(totalRamMb, Runtime.getRuntime().availableProcessors())
+        store = VmStore(filesDir, defaults)
         intentScreen.value = screenFromIntent(intent)
         setContent {
             GgVmApp(runtime, store, intentScreen) { intentScreen.value = null }
@@ -73,14 +79,15 @@ class MainActivity : ComponentActivity() {
                 diskGb = 0
             }
         }
+        val d = store.defaults ?: VmDefaults(2048, 4)
         val cfg = VmConfig(
             id = id,
             name = name,
             isoPath = iso,
             diskPath = diskPath,
             diskGb = diskGb,
-            ramMb = if (intent.hasExtra("ram_mb")) intent.getIntExtra("ram_mb", 1024) else prev?.ramMb ?: 1024,
-            cpus = if (intent.hasExtra("cpus")) intent.getIntExtra("cpus", 2) else prev?.cpus ?: 2,
+            ramMb = if (intent.hasExtra("ram_mb")) intent.getIntExtra("ram_mb", d.ramMb) else prev?.ramMb ?: d.ramMb,
+            cpus = if (intent.hasExtra("cpus")) intent.getIntExtra("cpus", d.cpus) else prev?.cpus ?: d.cpus,
             machine = if (intent.hasExtra("machine")) intent.getStringExtra("machine") ?: "q35" else prev?.machine ?: "q35",
             firmware = if (intent.hasExtra("firmware")) intent.getStringExtra("firmware") ?: "bios" else prev?.firmware ?: "bios",
             network = if (intent.hasExtra("network")) intent.getBooleanExtra("network", true) else prev?.network ?: true,

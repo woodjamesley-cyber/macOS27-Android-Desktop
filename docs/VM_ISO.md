@@ -6,8 +6,9 @@ setup wizard are needed.
 
 The ISO is built from [Android-x86 9.0-r2](https://www.android-x86.org/) (Android 9, API 28) with
 Golden Gate Desktop preinstalled as the only Home app. The stock Android launchers, the
-Android-x86 analytics app, the Google Play Store and the Google app are removed, the boot menu and
-splash screen are replaced, and ADB over TCP is enabled for debugging.
+Android-x86 analytics app and the Google apps/services (Play Store, Google Play services,
+Gmail, etc.; only Chrome and the WebView engine stay) are removed, the boot menu and splash
+screen are replaced, and ADB over TCP is enabled for debugging.
 
 * Download: `GoldenGateDesktop-x86_64.iso` from the [latest release](https://github.com/woodjamesley-cyber/macOS27-Android-Desktop/releases/latest) (about 922 MB)
 * Checksum: compare with `SHA256SUMS.txt` on the release page (`sha256sum -c SHA256SUMS.txt`)
@@ -87,7 +88,12 @@ with `-accel whpx -cpu max` for Windows Hypervisor Platform, or `-accel tcg -cpu
    **Safe graphics mode (VESA)** and **Install to a virtual disk (persistent)**. The UEFI menu
    prefixes each entry with "Golden Gate Desktop - ".
 2. A short splash screen appears, then Android boots. On KVM this takes about 30–60 seconds; on
-   software emulation it can take several minutes.
+   software emulation (TCG, for example in GoldenGateVM on a phone) it can take several minutes.
+   First boot skips verification and compilation of its trusted built-in apps
+   (`pm.dexopt.first-boot=assume-verified`), background dexopt is disabled
+   (`pm.dexopt.disable_bg_dexopt=true`) and the boot animation is disabled, so Android does not
+   spend a long time in `dex2oat` or drawing the boot animation. The screen can stay black for a
+   while before the desktop appears.
 3. The **Setup Assistant** opens on the desktop. Choose **Continue** to set appearance, account
    and passcode, or **Skip for now** at the bottom of the card to go straight to the desktop.
 4. Use the mouse and keyboard as on a tablet: click, drag, right-click, scroll, and keyboard
@@ -133,10 +139,17 @@ tested path.
   acceleration in VirtualBox/VMware for smoother results.
 * **Network**: the VM gets a wired Ethernet connection through the emulated network card (DHCP).
   There is no real Wi-Fi adapter; the Wi-Fi buttons in Control Center open Android's network panel.
-* **No Google account or Play Store**: the Play Store and the Google app are removed so they do
-  not post update notifications over the desktop. Google Play services and some Google apps
-  (Gmail, Chrome) stay in the image but are not needed and are not part of the desktop. Safari
+* **No Google account or Play Store**: the Google apps and services (Play Store, Google Play
+  services, Google account apps, Gmail, etc.) are removed so they do not post notifications or
+  run background services over the desktop. Only Chrome, the WebView engine and two small
+  required Google support libraries stay in the image; none is needed by the desktop. Safari
   uses the built-in Android System WebView.
+* **No boot animation**: the ISO skips Android's boot animation to save CPU when graphics are
+  emulated. The screen can stay black for a while between the splash and the desktop.
+* **Slow under software emulation**: first boot skips verification/compilation of the system apps,
+  background dexopt is disabled and later app installs use verify-only, so `dex2oat` does not
+  stall boot. Without KVM (for example in GoldenGateVM on a phone) boot still takes several
+  minutes and the UI is slow.
 * **Display size**: the guest uses the resolution provided by the VM's video adapter (1024 × 768
   with QEMU's `-vga std`). Change the VM's video mode or use the VESA boot entries for other sizes.
 * **Sound**: QEMU needs an audio device (for example `-audiodev pa,id=snd0 -device intel-hda
@@ -146,7 +159,7 @@ tested path.
 ## How the ISO is built and tested
 
 * `scripts/build-iso.sh` downloads Android-x86 9.0-r2 (checksum verified), unpacks `system.sfs`,
-  removes the stock Home apps, the analytics app, the Play Store and the Google app, installs the release APK as
+  removes the stock Home apps, the analytics app and the Google apps/services, installs the release APK as
   `/system/priv-app/GoldenGateDesktop/GoldenGateDesktop.apk`, patches `build.prop` and
   `init.sh` (network drivers, ADB over TCP, immersive mode), replaces the boot menus and splash,
   and repacks the ISO with `xorriso` while keeping the BIOS and UEFI boot records.
